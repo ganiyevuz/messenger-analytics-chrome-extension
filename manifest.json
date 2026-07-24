@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Kotib Attribution",
+  "version": "0.2.1",
+  "description": "Attributes the messages you send on Telegram Web and Instagram Web to your Kotib employee profile. Read-only: it never sends or alters messages.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "https://web.telegram.org/*",
+    "https://*.instagram.com/*",
+    "http://localhost:8000/*",
+    "http://localhost:5173/*",
+    "https://api.kotib.example/*",
+    "https://app.kotib.example/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://web.telegram.org/*"],
+      "js": ["src/capture-core.js", "src/capture-telegram.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://*.instagram.com/*"],
+      "js": ["src/capture-core.js", "src/capture-instagram.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["http://localhost:5173/*", "https://app.kotib.example/*"],
+      "js": ["src/bridge-kotib.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_title": "Kotib Attribution",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  }
+}

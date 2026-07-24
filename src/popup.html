@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --accent: #6b4eff; --accent-2: #8a72ff;
+        --bg: #ffffff; --surface: #faf9ff; --ink: #14142b; --muted: #7a7a90;
+        --line: #eeedf6; --ok: #12a150; --ok-soft: #eafaf0; --warn: #b26a00; --warn-soft: #fff6e2;
+        --shadow: 0 10px 30px rgba(60, 40, 160, 0.10);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #16151f; --surface: #1e1d2b; --ink: #f2f1fb; --muted: #9b9bb2;
+          --line: #2a2940; --ok: #37d67a; --ok-soft: #12321f; --warn: #ffcf70; --warn-soft: #35290f;
+          --shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; width: 312px; background: var(--bg); color: var(--ink);
+        font: 14px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap { padding: 18px 18px 16px; }
+
+      .brand { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; }
+      .logo {
+        width: 36px; height: 36px; border-radius: 10px; color: #fff; font-weight: 800; font-size: 18px;
+        display: grid; place-items: center; background: linear-gradient(145deg, var(--accent-2), var(--accent));
+        box-shadow: 0 6px 14px rgba(107, 78, 255, 0.38);
+      }
+      .brand .t { font-weight: 700; letter-spacing: -0.2px; line-height: 1.1; }
+      .brand .s { color: var(--muted); font-size: 11.5px; letter-spacing: 0.3px; text-transform: uppercase; }
+
+      .panel {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        padding: 15px; box-shadow: var(--shadow);
+      }
+
+      /* connected */
+      .profile { display: flex; align-items: center; gap: 12px; }
+      .avatar {
+        width: 42px; height: 42px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 17px;
+        display: grid; place-items: center; background: linear-gradient(145deg, var(--accent-2), var(--accent));
+        box-shadow: 0 5px 12px rgba(107, 78, 255, 0.32); flex: 0 0 auto;
+      }
+      .name { font-weight: 650; letter-spacing: -0.1px; }
+      .company { color: var(--muted); font-size: 12.5px; }
+      .rule { height: 1px; background: var(--line); margin: 14px 0; }
+      .live {
+        display: flex; align-items: center; gap: 9px; color: var(--ok); font-weight: 600; font-size: 12.5px;
+      }
+      .pulse { position: relative; width: 9px; height: 9px; }
+      .pulse span, .pulse::after {
+        content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--ok);
+      }
+      .pulse::after { animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; opacity: 0.55; }
+      @keyframes ping { 75%, 100% { transform: scale(2.6); opacity: 0; } }
+
+      .muted { color: var(--muted); }
+      .logout {
+        margin-top: 14px; width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 10px;
+        background: transparent; color: var(--muted); font: 600 13px system-ui; cursor: pointer;
+        transition: background .15s, color .15s;
+      }
+      .logout:hover { background: var(--line); color: var(--ink); }
+
+      /* signed out */
+      .warn-chip {
+        display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
+        color: var(--warn); background: var(--warn-soft); padding: 6px 11px; border-radius: 999px;
+      }
+      .warn-chip .d { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .headline { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; margin: 13px 0 4px; }
+      .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 15px; }
+      .cta {
+        width: 100%; padding: 11px; border: 0; border-radius: 11px; color: #fff; cursor: pointer;
+        font: 600 14px system-ui; letter-spacing: 0.1px;
+        background: linear-gradient(145deg, var(--accent-2), var(--accent));
+        box-shadow: 0 8px 18px rgba(107, 78, 255, 0.34); transition: transform .06s, box-shadow .15s;
+      }
+      .cta:hover { box-shadow: 0 10px 22px rgba(107, 78, 255, 0.42); }
+      .cta:active { transform: translateY(1px); }
+
+      .loading { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; padding: 4px 2px; }
+      .spinner {
+        width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--line);
+        border-top-color: var(--accent); animation: spin .7s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .foot { margin-top: 12px; text-align: center; color: var(--muted); font-size: 11px; letter-spacing: 0.2px; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="brand">
+        <div class="logo">K</div>
+        <div><div class="t">Kotib</div><div class="s">Attribution</div></div>
+      </div>
+
+      <div id="loading" class="loading"><span class="spinner"></span> Checking sign-in…</div>
+
+      <div id="authed" class="hidden">
+        <div class="panel">
+          <div class="profile">
+            <div class="avatar" id="avatar">·</div>
+            <div>
+              <div class="name" id="name"></div>
+              <div class="company" id="company"></div>
+            </div>
+          </div>
+          <div class="rule"></div>
+          <div class="live"><span class="pulse"><span></span></span> Recording your messages</div>
+        </div>
+        <button class="logout" id="logout">Log out</button>
+      </div>
+
+      <div id="unauthed" class="hidden">
+        <div class="panel">
+          <span class="warn-chip"><span class="d"></span> Not signed in</span>
+          <div class="headline">Authentication required</div>
+          <p class="sub">Sign in to attribute the messages you send on Telegram &amp; Instagram Web.</p>
+          <button class="cta" id="ssoLogin">Sign in with Kotib</button>
+          <button class="logout" id="pwLogin" style="margin-top:10px">Use a password</button>
+        </div>
+        <div class="foot">Read-only · never sends or alters messages</div>
+      </div>
+    </div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

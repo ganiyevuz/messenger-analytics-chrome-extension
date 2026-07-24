@@ -1,0 +1,139 @@
+# Kotib Attribution Extension
+
+Chrome/Edge (Manifest V3) extension for **attribution mode 3**. Each sales employee
+installs it and logs in with their Kotib dashboard account. While they work in **Telegram
+Web** or **Instagram Web**, the extension captures the whole conversation — **both the
+messages they send (outbound) and the customer's (inbound)** — and streams them to the
+backend, which ingests them into the employee's dedicated *extension account* and stamps
+each outbound conversation with the employee. So the extension is a **self-contained
+capture channel**: conversations are built entirely from the web client, no server-side
+runner required.
+
+> **One source per account.** Use the extension **or** the server-side runner/webhook for
+> a given real account — not both. They write to different `Account` rows, so double
+> coverage duplicates conversations.
+
+**Read-only toward Telegram/Instagram.** It only observes the DOM and URL — it never sends,
+edits, or marks messages, so it cannot disturb the monitored account. Messages sent
+*without* the extension running produce no event and stay `attribution_missing` (excluded
+from the employee's KPI), by design.
+
+## How it works
+
+```
+Telegram Web  ─┐ capture-telegram.js ┐  in + out
+Instagram Web ─┘ capture-instagram.js ┘─▶ capture-core.js ─▶ background.js (batch/queue)
+   │                                                                │ JWT
+   │                                        POST /api/v1/integrations/attribution/events
+   ▼                                                                ▼
+(employee logs in with dashboard account)   backend record_capture(): ingest_raw_message
+                                             into the employee's extension account;
+                                             outbound → Conversation.employee = them
+                                             (attribution_source=mode_3_extension)
+```
+
+Auth is a normal dashboard login: the popup calls `/api/v1/auth/token`, stores the JWT,
+and the background worker posts events with `Authorization: Bearer`. Because the request
+is authenticated as the employee's user, the backend trusts *who* sent — the extension
+carries no separate secret. The employee's `User` must be linked to an `Employee`
+(`Employee.user`) or the endpoint returns `no_employee_profile`. Each event carries its own
+`channel`, so having a Telegram and an Instagram tab open at once is fine.
+
+## Per-channel capture & correlation
+
+**Telegram Web** — precise. Once a send confirms, the outgoing bubble carries everything,
+so values come from Telegram itself rather than being guessed:
+
+- `data-peer-id` → the chat peer (the customer for a DM) → `chat_id`
+- `data-mid` → the message id → **exact** match to the runner's `RawMessage.external_id`
+- `data-timestamp` → server send time (unix seconds) → `sent_at`
+
+A message still uploading/sending carries a **temp float id** (`data-mid="1113.0001"`, class
+`is-sending`); the extension only accepts a plain **integer** `data-mid`. While the bubble is
+still `is-sending` it **waits** — however long the upload takes — for the float to become the
+real integer, then emits with peer id + mid + timestamp. It emits without a mid only if the
+send finishes without a readable id (rare) or the bubble is cancelled. Backend prefers the
+exact `message_id`, falling back to peer + timestamp + text window.
+
+Inbound (customer) bubbles are captured too — their `data-mid` is already the real server
+id, so they're emitted immediately with peer id + mid + timestamp + text read from the
+bubble.
+
+**Instagram Web** — best-effort. Instagram's DM DOM is obfuscated and exposes **no** clean
+message id or peer id. Outbound is captured from the composer (thread id from the URL
+`/direct/t/<id>/`, text, time). Inbound is captured by watching the thread for new rows and
+classifying direction by **horizontal alignment** (incoming = left) — less reliable than
+Telegram, and media-only messages are skipped. Ingested messages use a synthesized stable
+id (`ext:<thread>:<ms>`) since there's no `data-mid`. See the "No per-agent attribution
+signal" note in `docs/ARCHITECTURE.md`.
+
+## Install (unpacked, for the pilot)
+
+1. Point it at your backend: set the **Backend URL** in the popup, and make sure that
+   origin is in `manifest.json` → `host_permissions` (defaults include
+   `http://localhost:8000`; replace `https://api.kotib.example` with your domain).
+2. `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select this
+   `extension/` folder. (Edge: `edge://extensions`.)
+3. Click the toolbar icon and sign in one of two ways:
+   - **Sign in with Kotib** (SSO) — opens the Kotib web app; if you're already logged in
+     there, the extension adopts that session automatically (no password). The Kotib site
+     URL lives under "Kotib site URL" on the login page (defaults to `localhost:5173`).
+   - **Use a password** — enter Backend URL + dashboard username/password.
+   The popup then shows "Connected" with your name + company.
+4. Open Telegram Web (web.telegram.org) and/or Instagram Web (instagram.com/direct) and
+   work normally.
+
+### Sign in with Kotib (SSO)
+
+`src/bridge-kotib.js` runs on the Kotib web app and reads its stored session token
+(JWT) from `localStorage`, handing it to the extension — so an already-signed-in Kotib
+session signs the extension in too. Clicking **Sign in with Kotib** opens the site (in case
+it isn't open) and the login page polls until the session is adopted. If your SPA stores
+tokens under non-default keys, adjust the key list at the top of `bridge-kotib.js` (or have
+the SPA write `localStorage["kotib.auth"] = JSON.stringify({ access, refresh, apiBase })`).
+Keep the frontend domain in the manifest's content-script match + `host_permissions`.
+
+### Auth-required flow
+
+Sign-in is always enforced on the capture sites. If you open Telegram/Instagram Web while
+signed out (or your session expired), the extension **opens the login page in a new tab**
+and shows a small in-page banner ("Kotib · sign in to record your messages"). Capture keeps
+running in the background — events queue and flush the moment you log in, and the banner
+clears itself — so nothing is lost while you authenticate. (If the backend is merely
+unreachable, it won't nag: your token is kept and the flush retries.)
+
+## Files
+
+| File | Role |
+|---|---|
+| `manifest.json` | MV3 manifest, permissions, per-host content-script matches |
+| `src/capture-core.js` | Shared: `KotibCapture.sendEvent`, dedupe, background messaging |
+| `src/capture-telegram.js` | Telegram Web capture (bubble attributes, wait-for-send) |
+| `src/capture-instagram.js` | Instagram Web capture (thread id + text + time) |
+| `src/background.js` | Batching queue + periodic flush (survives brief outages) |
+| `src/api.js` | Authenticated fetch with one-shot JWT refresh |
+| `src/popup.{html,js}` | Status / launcher UI (opens the login page when signed out) |
+| `src/login.{html,js}` | Full-page sign-in — SSO + password (incl. the auth-required flow) |
+| `src/bridge-kotib.js` | Reads the signed-in Kotib web session token for "Sign in with Kotib" |
+| `src/config.js` | Endpoints + storage keys |
+| `icons/` | Toolbar / store icons (16/32/48/128 px) |
+
+## Debugging
+
+Set `DEBUG = true` (default) and filter on `[Kotib]`:
+
+- **Capture** (page console, F12 on the Telegram/Instagram tab): `... capture loaded`,
+  and per send `CAPTURED send {channel, chat_id, ...}` or a `skip:` reason.
+- **Flush** (`chrome://extensions` → this extension → **service worker** → Inspect):
+  `queued event`, `flushing N events`, `POST /events -> 201`.
+
+## Known limitations
+
+- **Selectors are web-client-specific** (top of each `capture-*.js`). A Telegram/Instagram
+  redesign can break capture; the selectors are centralized for quick fixes. This fragility
+  is inherent to web-client capture and is why the server side stays the source of truth for
+  message *content* — the extension only adds *who*.
+- Telegram: only the **"K" client** (web.telegram.org, the default); only user DMs.
+- Instagram: text messages correlate; media-only sends don't (no text to match, no id).
+- Toolbar/store icons live in `icons/` (16/32/48/128 px, regenerate with the Pillow
+  snippet in the repo if you rebrand).

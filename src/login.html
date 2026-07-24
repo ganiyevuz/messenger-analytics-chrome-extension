@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kotib — Sign in</title>
+    <style>
+      :root {
+        --accent: #6b4eff; --accent-hover: #5a3ff0;
+        --ink: #17172b; --muted: #6b6b80; --line: #e7e7f0; --bg: #f4f3fb;
+        --ok: #1a7f3c; --ok-bg: #e7f7ee; --err: #b3261e; --err-bg: #fdeceb;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; display: grid; place-items: center;
+        background: radial-gradient(1200px 600px at 50% -10%, #ece9ff 0%, var(--bg) 55%);
+        color: var(--ink); font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif;
+      }
+      .card {
+        width: 380px; max-width: calc(100vw - 32px); background: #fff;
+        border: 1px solid var(--line); border-radius: 18px; padding: 30px 28px;
+        box-shadow: 0 24px 60px rgba(60, 40, 160, 0.12);
+      }
+      .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+      .logo {
+        width: 44px; height: 44px; border-radius: 12px; color: #fff; font-weight: 800;
+        font-size: 22px; display: grid; place-items: center;
+        background: linear-gradient(140deg, #7d63ff, #5a3ff0);
+        box-shadow: 0 6px 16px rgba(107, 78, 255, 0.35);
+      }
+      .brand h1 { margin: 0; font-size: 18px; }
+      .brand p { margin: 0; color: var(--muted); font-size: 13px; }
+      label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+      input {
+        width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px;
+        font: inherit; background: #fbfbff; transition: border-color .15s, box-shadow .15s;
+      }
+      input:focus {
+        outline: none; border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(107, 78, 255, 0.15);
+      }
+      button {
+        width: 100%; margin-top: 20px; padding: 12px; border: 0; border-radius: 11px;
+        background: var(--accent); color: #fff; font: 600 15px system-ui; cursor: pointer;
+        transition: background .15s, transform .05s;
+      }
+      button:hover { background: var(--accent-hover); }
+      button:active { transform: translateY(1px); }
+      button:disabled { opacity: .6; cursor: default; }
+      .sso {
+        display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 4px;
+        background: linear-gradient(145deg, #7d63ff, #5a3ff0);
+        box-shadow: 0 8px 20px rgba(107, 78, 255, 0.34);
+      }
+      .sso .mark {
+        width: 20px; height: 20px; border-radius: 6px; background: rgba(255, 255, 255, 0.2);
+        display: grid; place-items: center; font-weight: 800; font-size: 12px;
+      }
+      .divider { display: flex; align-items: center; gap: 12px; margin: 20px 0 4px; color: var(--muted); font-size: 12px; }
+      .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+      details { margin-top: 16px; }
+      summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+      details input { margin-top: 8px; }
+      .status { margin-top: 16px; padding: 11px 13px; border-radius: 11px; font-size: 13px; display: none; }
+      .status.show { display: block; }
+      .status.ok { background: var(--ok-bg); color: var(--ok); }
+      .status.err { background: var(--err-bg); color: var(--err); }
+      .hint { margin-top: 18px; color: var(--muted); font-size: 12px; text-align: center; }
+      .success { text-align: center; }
+      .success .check {
+        width: 56px; height: 56px; border-radius: 50%; background: var(--ok-bg); color: var(--ok);
+        font-size: 28px; display: grid; place-items: center; margin: 6px auto 14px;
+      }
+      .success .name { font-weight: 700; font-size: 17px; }
+      .success .company { color: var(--muted); margin-top: 2px; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="brand">
+        <div class="logo">K</div>
+        <div><h1>Kotib Attribution</h1><p>Sign in to record your messages</p></div>
+      </div>
+
+      <div id="signin">
+        <button class="sso" id="ssoBtn" type="button">
+          <span class="mark">K</span> Sign in with Kotib
+        </button>
+        <div id="ssoStatus" class="status"></div>
+
+        <div class="divider">or use your password</div>
+
+        <form id="form">
+          <label for="baseUrl">Backend URL</label>
+          <input id="baseUrl" placeholder="https://api.your-domain.com" autocomplete="url" />
+          <label for="username">Username</label>
+          <input id="username" autocomplete="username" />
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" />
+          <button id="submit" type="submit">Log in</button>
+          <div id="status" class="status"></div>
+        </form>
+
+        <details>
+          <summary>Kotib site URL (for "Sign in with Kotib")</summary>
+          <input id="frontendUrl" placeholder="https://app.your-domain.com" autocomplete="url" />
+        </details>
+      </div>
+
+      <div id="done" class="success hidden">
+        <div class="check">✓</div>
+        <div class="name" id="doneName"></div>
+        <div class="company" id="doneCompany"></div>
+        <p class="hint">You're connected. You can close this tab and keep working — your
+          Telegram &amp; Instagram Web messages are now recorded.</p>
+      </div>
+
+      <p class="hint" id="loginHint">Use your Kotib dashboard account.</p>
+    </div>
+    <script type="module" src="login.js"></script>
+  </body>
+</html>
