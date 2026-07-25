@@ -165,4 +165,47 @@
     }
     return originalSend.apply(this, args);
   };
+
+  // --- WebSocket ------------------------------------------------------------------
+  // Instagram's realtime DMs arrive on wss://gateway.instagram.com/ws/realtime as BINARY
+  // MQTT/Thrift frames — Meta's proprietary framing, not JSON. We deliberately do not try
+  // to decode it: it would be fragile, CPU-heavy and could break on any Instagram release.
+  // The one field the page can't give us — the thread's customer IGSID — is instead
+  // resolved server-side from the official Graph API (integrations/meta/threads.py).
+  //
+  // We still watch the socket because it costs nothing: some builds send JSON text frames,
+  // and if one does we harvest it. Binary frames are only counted, for diagnostics.
+  let binaryFrames = 0;
+  const OriginalWebSocket = window.WebSocket;
+
+  if (typeof OriginalWebSocket === "function") {
+    // A Proxy keeps `new`, the prototype chain and statics intact; subclassing would not.
+    window.WebSocket = new Proxy(OriginalWebSocket, {
+      construct(target, args) {
+        const socket = new target(...args);
+        const url = String(args[0] || "");
+        dbg("ws open", url.slice(0, 120));
+        try {
+          socket.addEventListener("message", (event) => {
+            try {
+              if (typeof event.data === "string") {
+                const data = parseJson(event.data);
+                if (data) {
+                  dbg("ws text frame — parsing");
+                  harvest(data);
+                }
+              } else if (++binaryFrames % 50 === 1) {
+                dbg("ws binary frames:", binaryFrames, "(MQTT — not decoded by design)");
+              }
+            } catch (_) {
+              /* never break the page */
+            }
+          });
+        } catch (_) {
+          /* ignore */
+        }
+        return socket;
+      },
+    });
+  }
 })();

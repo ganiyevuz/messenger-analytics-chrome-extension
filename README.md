@@ -62,15 +62,15 @@ bubble.
 
 **Instagram Web** — two paths, network first.
 
-1. **Network (precise).** `src/ig-net.js` runs in the **page world** (`"world": "MAIN"`,
-   `document_start` — a content script can't patch the page's `fetch`) and passively
-   observes the DM API responses Instagram already fetches. Those carry everything the DOM
-   hides: `item_id` (message id), `thread_id`, participant **IGSIDs**, `item_type` and
-   microsecond timestamps. The IGSID is the same identifier the Meta webhook stores as the
-   customer, so the backend gets an **exact join key** instead of guessing by text+time —
-   two customers sent the identical text at the identical second now resolve correctly.
-   `item_type` also gives real media types (voice / image / video / sticker) without
-   parsing UI placeholder strings.
+1. **Network (opportunistic).** `src/ig-net.js` runs in the **page world**
+   (`"world": "MAIN"`, `document_start` — a content script can't patch the page's `fetch`)
+   and passively observes DM-related responses. When a build exposes JSON it yields
+   `item_id`, `thread_id`, participant **IGSIDs**, `item_type` and microsecond timestamps.
+   **In practice, current Instagram delivers realtime DMs over
+   `wss://gateway.instagram.com/ws/realtime` as binary MQTT/Thrift**, which we deliberately
+   do **not** decode — it would be fragile, CPU-heavy and could break on any release. The
+   socket is still watched for JSON text frames; binary frames are only counted.
+   Set `localStorage.kotib_ig_debug = 1` to log every observed endpoint (`[Kotib/net]`).
 2. **DOM (fallback).** The old composer/bubble scraping, used only while the network path
    is quiet (10-minute trust window), so an Instagram API change degrades instead of going
    silent.
@@ -80,6 +80,14 @@ never issues a request, never reads request bodies (they carry tokens), never wr
 History replayed when opening a thread feeds the thread→IGSID map but is **not** emitted as
 new activity (only messages within a 2-minute live window are). Note `"world": "MAIN"`
 requires Chrome/Edge 111+.
+
+**Where the peer id really comes from.** Because the page can't hand us the customer's
+IGSID, the backend resolves it from the **official Graph API**: `GET
+/{ig-user-id}/conversations` returns each thread with its participants, and Meta's
+conversation id encodes the same numeric thread id the web URL uses (base64 of
+`ig_thread:<id>`). So a DOM-only event carrying just the thread id still resolves to the
+right customer — see `apps/integrations/meta/threads.py`. The result is cached and written
+back onto the event, so a thread costs at most one lookup.
 
 Instagram's `item_id` is a different namespace from the webhook's `mid`, so it is used for
 dedup/audit rather than direct id matching — the IGSID does the joining.
