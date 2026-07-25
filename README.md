@@ -13,8 +13,9 @@ runner required.
 > a given real account — not both. They write to different `Account` rows, so double
 > coverage duplicates conversations.
 
-**Read-only toward Telegram/Instagram.** It only observes the DOM and URL — it never sends,
-edits, or marks messages, so it cannot disturb the monitored account. Messages sent
+**Read-only toward Telegram/Instagram.** It observes the DOM/URL and (on Instagram) the API
+responses the page already fetches — it never issues a request, sends, edits, or marks
+messages, so it cannot disturb the monitored account. Messages sent
 *without* the extension running produce no event and stay `attribution_missing` (excluded
 from the employee's KPI), by design.
 
@@ -59,13 +60,29 @@ Inbound (customer) bubbles are captured too — their `data-mid` is already the 
 id, so they're emitted immediately with peer id + mid + timestamp + text read from the
 bubble.
 
-**Instagram Web** — best-effort. Instagram's DM DOM is obfuscated and exposes **no** clean
-message id or peer id. Outbound is captured from the composer (thread id from the URL
-`/direct/t/<id>/`, text, time). Inbound is captured by watching the thread for new rows and
-classifying direction by **horizontal alignment** (incoming = left) — less reliable than
-Telegram, and media-only messages are skipped. Ingested messages use a synthesized stable
-id (`ext:<thread>:<ms>`) since there's no `data-mid`. See the "No per-agent attribution
-signal" note in `docs/ARCHITECTURE.md`.
+**Instagram Web** — two paths, network first.
+
+1. **Network (precise).** `src/ig-net.js` runs in the **page world** (`"world": "MAIN"`,
+   `document_start` — a content script can't patch the page's `fetch`) and passively
+   observes the DM API responses Instagram already fetches. Those carry everything the DOM
+   hides: `item_id` (message id), `thread_id`, participant **IGSIDs**, `item_type` and
+   microsecond timestamps. The IGSID is the same identifier the Meta webhook stores as the
+   customer, so the backend gets an **exact join key** instead of guessing by text+time —
+   two customers sent the identical text at the identical second now resolve correctly.
+   `item_type` also gives real media types (voice / image / video / sticker) without
+   parsing UI placeholder strings.
+2. **DOM (fallback).** The old composer/bubble scraping, used only while the network path
+   is quiet (10-minute trust window), so an Instagram API change degrades instead of going
+   silent.
+
+Strictly passive: it wraps `fetch`/`XHR` to read responses the page requested anyway —
+never issues a request, never reads request bodies (they carry tokens), never writes.
+History replayed when opening a thread feeds the thread→IGSID map but is **not** emitted as
+new activity (only messages within a 2-minute live window are). Note `"world": "MAIN"`
+requires Chrome/Edge 111+.
+
+Instagram's `item_id` is a different namespace from the webhook's `mid`, so it is used for
+dedup/audit rather than direct id matching — the IGSID does the joining.
 
 ## Install (unpacked, for the pilot)
 
@@ -109,7 +126,8 @@ unreachable, it won't nag: your token is kept and the flush retries.)
 | `manifest.json` | MV3 manifest, permissions, per-host content-script matches |
 | `src/capture-core.js` | Shared: `KotibCapture.sendEvent`, dedupe, background messaging |
 | `src/capture-telegram.js` | Telegram Web capture (bubble attributes, wait-for-send) |
-| `src/capture-instagram.js` | Instagram Web capture (thread id + text + time) |
+| `src/capture-instagram.js` | Instagram Web capture (network events + DOM fallback) |
+| `src/ig-net.js` | Page-world DM API observer (message ids, IGSIDs, types) |
 | `src/background.js` | Batching queue + periodic flush (survives brief outages) |
 | `src/api.js` | Authenticated fetch with one-shot JWT refresh |
 | `src/popup.{html,js}` | Status / launcher UI (opens the login page when signed out) |
@@ -134,6 +152,6 @@ Set `DEBUG = true` (default) and filter on `[Kotib]`:
   is inherent to web-client capture and is why the server side stays the source of truth for
   message *content* — the extension only adds *who*.
 - Telegram: only the **"K" client** (web.telegram.org, the default); only user DMs.
-- Instagram: text messages correlate; media-only sends don't (no text to match, no id).
+- Instagram: precise while the network path works; the DOM fallback remains text+time only.
 - Toolbar/store icons live in `icons/` (16/32/48/128 px, regenerate with the Pillow
   snippet in the repo if you rebrand).

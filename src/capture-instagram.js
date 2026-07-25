@@ -1,27 +1,106 @@
-// Instagram Web adapter (instagram.com/direct/…). Funnels sends through
-// window.KotibCapture.sendEvent("instagram", …).
+// Instagram Web adapter (instagram.com/direct/…).
 //
-// Instagram's DM DOM is obfuscated and exposes NO clean message id or peer id (unlike
-// Telegram's data-mid/data-peer-id). So we capture what's reliable — the thread id from the
-// URL, the message text from the composer, and the send time — and the backend correlates
-// on tenant + time-window + text (not an exact id). This is inherent to Instagram Web and
-// is why server-side stays the source of truth for message content.
+// TWO capture paths, network first:
 //
-// FRAGILE: selectors track Instagram Web's current DOM; inspect + update here if capture
-// stops. Debug in the page console (F12), filter "[Kotib]".
+// 1. NETWORK (precise) — `ig-net.js` runs in the page world and observes the DM API
+//    responses Instagram already fetches. Those carry what the DOM hides: `item_id`
+//    (message id), `thread_id`, participant **IGSIDs**, `item_type` and microsecond
+//    timestamps. The IGSID is the same identifier the Meta webhook stores as the
+//    customer, so it becomes an exact join key on the backend instead of text guessing.
+// 2. DOM (fallback) — composer/bubble scraping. Used only while the network path is
+//    quiet, so an Instagram API change degrades to the old behaviour instead of going
+//    silent.
+//
+// Read-only throughout: we observe, never send.
 const { log, sendEvent } = window.KotibCapture;
 
-const INPUT =
-  "textarea[placeholder], div[contenteditable='true'][role='textbox'], div[aria-label='Message']";
+const NET_TAG = "__kotib_ig_net__";
+// A message older than this is history being rendered (opening a thread replays it) —
+// it feeds the thread map but must never be emitted as "just sent".
+const LIVE_WINDOW_MS = 2 * 60 * 1000;
+// While the network path is producing live messages, the DOM path stays out of the way.
+const NET_TRUST_MS = 10 * 60 * 1000;
+
+// Instagram item_type → our RawMessage.Type vocabulary.
+const ITEM_TYPES = {
+  text: "text",
+  voice_media: "voice",
+  media: "image",
+  raven_media: "image",
+  clip: "video",
+  felix_share: "video",
+  animated_media: "sticker",
+  media_share: "other",
+  story_share: "other",
+  link: "other",
+  location: "location",
+};
+
+const threads = new Map(); // thread_id -> {id, username, name}
+const seenItems = new Set();
+let viewerId = "";
+let lastNetLiveAt = 0;
 
 log("instagram capture loaded on", location.href);
 
-// A media send shows up as a placeholder row ("You sent a voice message." /
-// "Aziz sent a photo."). We can't read media content in the DOM (the server webhook + STT
-// handle that), but we CAN record its type + direction and let the backend match it to the
-// real message by chat id + timestamp. "You sent …" is outbound; "<name> sent …" inbound.
-// Anchored to the WHOLE row text so a real message that merely mentions "sent a photo"
-// isn't mistaken for a placeholder.
+// --- network path ---------------------------------------------------------------
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window) return;
+  const data = event.data;
+  if (!data || data.source !== NET_TAG) return;
+  try {
+    if (data.viewer_id) viewerId = data.viewer_id;
+    (data.threads || []).forEach(rememberThread);
+    (data.messages || []).forEach(handleNetMessage);
+  } catch (err) {
+    log("IG net handler failed:", err && err.message);
+  }
+});
+
+function rememberThread(thread) {
+  const peer = (thread.users || []).find((u) => u.id && u.id !== viewerId);
+  if (thread.thread_id && peer) {
+    threads.set(thread.thread_id, peer);
+  }
+}
+
+function handleNetMessage(message) {
+  if (!message.item_id || seenItems.has(message.item_id)) return;
+  const age = Date.now() - message.sent_at_ms;
+  if (!(age < LIVE_WINDOW_MS && age > -LIVE_WINDOW_MS)) return; // history replay
+  seenItems.add(message.item_id);
+  if (seenItems.size > 5000) seenItems.clear();
+
+  const outgoing = viewerId ? message.user_id === viewerId : false;
+  const peer = threads.get(message.thread_id);
+  // The peer is the other participant; for our own message the sender is us.
+  const peerId = outgoing ? (peer && peer.id) || "" : message.user_id;
+  const chatId = message.thread_id || (peer && peer.id) || "";
+  if (!chatId && !peerId) return;
+
+  lastNetLiveAt = Date.now();
+  log("IG net message", message.item_type, outgoing ? "out" : "in", message.item_id);
+  sendEvent("instagram", {
+    direction: outgoing ? "outbound" : "inbound",
+    chat_id: chatId,
+    peer_id: peerId,
+    message_id: message.item_id,
+    message_type: ITEM_TYPES[message.item_type] || "other",
+    text: message.text || "",
+    sent_at: new Date(message.sent_at_ms).toISOString(),
+  });
+}
+
+function netIsLive() {
+  return Date.now() - lastNetLiveAt < NET_TRUST_MS;
+}
+
+// --- DOM fallback ---------------------------------------------------------------
+
+// A media send renders as a placeholder row ("You sent a voice message."). We can't read
+// media content in the DOM (the server webhook + STT handle that), but we CAN record its
+// type + direction. "You sent …" is outbound; "<name> sent …" inbound.
 function parseMediaPlaceholder(text) {
   let m = text.match(/^you sent (?:a|an) (.+?)\.?$/i);
   if (m) return { direction: "outbound", type: mediaType(m[1]) };
@@ -39,7 +118,7 @@ function mediaType(s) {
   return "file";
 }
 
-// True system chrome (not a message at all) — reactions, receipts, typing, calls. Skipped.
+// True system chrome (not a message at all) — reactions, receipts, typing, calls.
 const IG_SKIP = [
   /^.+ reacted .* to (your|a) message$/i,
   /^liked (a|your) message$/i,
@@ -56,11 +135,14 @@ function isSkippable(text) {
   return IG_SKIP.some((re) => re.test(text));
 }
 
-// instagram.com/direct/t/<thread_id>/ — the stable conversation id (not the peer's IGSID).
+// instagram.com/direct/t/<thread_id>/ — the stable conversation id.
 function threadId() {
   const m = location.pathname.match(/\/direct\/t\/(\d+)/);
   return m ? m[1] : "";
 }
+
+const INPUT =
+  "textarea[placeholder], div[contenteditable='true'][role='textbox'], div[aria-label='Message']";
 
 function composerText() {
   for (const sel of INPUT.split(",")) {
@@ -70,50 +152,41 @@ function composerText() {
   return "";
 }
 
-// De-dupe the Enter and send-button paths for one send (thread + text within 1.5s). With
-// no message id to key on, rapid identical texts collapse — an accepted Instagram limit.
 let lastKey = "";
 let lastAt = 0;
 
 function report(text, via) {
+  if (netIsLive()) return; // the network path already reported this, with ids
   const tid = threadId();
-  if (!tid) {
-    log("skip: not in a DM thread", { via });
-    return;
-  }
-  if (!text) {
-    log("skip: empty/media send (no text to correlate)", { via });
-    return;
-  }
+  if (!tid || !text) return;
   const key = tid + ":" + text;
   const now = Date.now();
-  if (key === lastKey && now - lastAt < 1500) {
-    log("skip: duplicate send within 1.5s", { via });
-    return;
-  }
+  if (key === lastKey && now - lastAt < 1500) return;
   lastKey = key;
   lastAt = now;
+  const peer = threads.get(tid);
+  log("IG dom send (network quiet)", via);
   sendEvent("instagram", {
-    direction: "outbound", chat_id: tid, sent_at: new Date().toISOString(),
-    text, message_type: "text",
+    direction: "outbound",
+    chat_id: tid,
+    peer_id: (peer && peer.id) || "",
+    sent_at: new Date().toISOString(),
+    text,
+    message_type: "text",
   });
 }
 
-// Enter (without Shift) sends. Capture the text BEFORE the composer clears.
 document.addEventListener(
   "keydown",
   (e) => {
     if (e.key !== "Enter" || e.shiftKey) return;
     const input = e.target.closest && e.target.closest(INPUT);
     if (!input) return;
-    const text = composerText();
-    log("IG Enter in composer, text:", JSON.stringify(text));
-    if (text) report(text, "enter");
+    report(composerText(), "enter");
   },
   true
 );
 
-// Send-button click. Instagram renders it as a role=button / button whose label is "Send".
 document.addEventListener(
   "click",
   (e) => {
@@ -121,23 +194,16 @@ document.addEventListener(
     if (!btn) return;
     const label = (btn.textContent || btn.getAttribute("aria-label") || "").toLowerCase();
     if (!label.includes("send")) return;
-    const text = composerText();
-    log("IG send button clicked, text:", JSON.stringify(text));
-    if (text) report(text, "click");
+    report(composerText(), "click");
   },
   true
 );
 
-// Best-effort inbound capture. Instagram's DM DOM is obfuscated with no direction/id
-// attributes, so we watch the thread for new incoming message rows and classify by
-// horizontal alignment (incoming = left, outgoing = right). Text we just sent is skipped
-// so an outgoing row is never double-counted as inbound. Less reliable than Telegram —
-// see docs/ARCHITECTURE.md.
+// Inbound DOM fallback: watch the thread for new rows, classifying direction by
+// horizontal alignment (incoming = left). Only used while the network path is quiet.
 const seenInbound = new Set();
 
 function looksIncoming(row) {
-  // Outgoing bubbles sit on the right; incoming on the left. Compare the row's content box
-  // centre to the thread's centre. Heuristic, but stable across Instagram's class churn.
   const rect = row.getBoundingClientRect?.();
   if (!rect || !rect.width) return false;
   const parent = row.closest?.("[role='grid'], [aria-label], div")?.getBoundingClientRect?.();
@@ -150,7 +216,7 @@ function armInboundObserver() {
   if (!container) return false;
   const armedAt = Date.now();
   new MutationObserver((mutations) => {
-    if (Date.now() - armedAt < 2000) return; // ignore the history render burst
+    if (Date.now() - armedAt < 2000 || netIsLive()) return;
     for (const mut of mutations) {
       for (const node of mut.addedNodes) {
         if (node.nodeType !== 1) continue;
@@ -160,40 +226,28 @@ function armInboundObserver() {
         if (!tid) continue;
         const key = tid + ":" + text;
         if (seenInbound.has(key)) continue;
+        const peer = threads.get(tid);
+        const base = { chat_id: tid, peer_id: (peer && peer.id) || "",
+                       sent_at: new Date().toISOString() };
 
-        // A media send: record its type + direction (no content — server side has it).
         const media = parseMediaPlaceholder(text);
         if (media) {
           seenInbound.add(key);
-          if (seenInbound.size > 2000) seenInbound.clear();
-          log("IG media placeholder:", media.direction, media.type);
-          sendEvent("instagram", {
-            direction: media.direction, chat_id: tid, sent_at: new Date().toISOString(),
-            message_type: media.type,
-          });
+          sendEvent("instagram", { ...base, direction: media.direction,
+                                   message_type: media.type });
           continue;
         }
-
-        if (isSkippable(text)) continue; // reaction / receipt / typing — not a message
-        if (text === lastText()) continue; // our own just-sent text (composer already sent it)
-        if (!looksIncoming(node)) continue; // outbound text handled by the composer path
-
+        if (isSkippable(text) || text === lastKey.slice(lastKey.indexOf(":") + 1)) continue;
+        if (!looksIncoming(node)) continue;
         seenInbound.add(key);
         if (seenInbound.size > 2000) seenInbound.clear();
-        log("IG inbound text row");
-        sendEvent("instagram", {
-          direction: "inbound", chat_id: tid, sent_at: new Date().toISOString(),
-          text, message_type: "text",
-        });
+        sendEvent("instagram", { ...base, direction: "inbound", text,
+                                 message_type: "text" });
       }
     }
   }).observe(container, { childList: true, subtree: true });
-  log("IG inbound observer armed");
+  log("IG inbound observer armed (fallback)");
   return true;
-}
-
-function lastText() {
-  return lastKey.includes(":") ? lastKey.slice(lastKey.indexOf(":") + 1) : "";
 }
 
 if (!armInboundObserver()) {
