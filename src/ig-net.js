@@ -13,8 +13,19 @@
 // is injected with "world": "MAIN" in the manifest.
 (function () {
   const TAG = "__kotib_ig_net__";
-  const INTERESTING = /direct_v2|\/direct\/|graphql|threads|inbox/i;
+  // Broad on purpose: we cannot know which endpoint carries DMs on a given Instagram
+  // build, so we look at anything plausibly messaging-related and let harvest() decide.
+  const INTERESTING = /direct|graphql|threads|inbox|messag|mqtt|realtime|api\/v1/i;
+  // Pure telemetry — never contains messages, and often ad-blocked anyway.
+  const NOISE = /\/ajax\/(bz|qm)\b|\/logging|\/rsrc\.php|graph\.facebook/i;
   const MAX_DEPTH = 14;
+  // Flip to true (or set window.__kotibIgDebug = true) to log every observed endpoint —
+  // that is how we discover where a given Instagram build puts its DM payloads.
+  let DEBUG = false;
+  try {
+    DEBUG = !!window.localStorage.getItem("kotib_ig_debug");
+  } catch (_) { /* storage blocked */ }
+  const dbg = (...a) => (DEBUG || window.__kotibIgDebug) && console.log("[Kotib/net]", ...a);
 
   function post(payload) {
     try {
@@ -91,13 +102,16 @@
     })(root, 0, "");
 
     if (threads.length || messages.length || viewerId) {
+      dbg("harvested", { threads: threads.length, messages: messages.length, viewerId });
       post({ threads, messages, viewer_id: viewerId });
     }
   }
 
-  function observe(url, text) {
+  function observe(url, text, via) {
+    if (NOISE.test(url || "")) return;
     if (!INTERESTING.test(url || "")) return;
     const data = parseJson(text);
+    dbg(via, (url || "").slice(0, 120), data ? "json ✓" : "not json", (text || "").length + "b");
     if (data) harvest(data);
   }
 
@@ -113,7 +127,7 @@
           promise
             .then((response) => {
               // clone() so the page still consumes its own body untouched.
-              response.clone().text().then((text) => observe(url, text)).catch(() => {});
+              response.clone().text().then((text) => observe(url, text, "fetch")).catch(() => {});
             })
             .catch(() => {});
         }
@@ -139,7 +153,7 @@
         this.addEventListener("load", () => {
           try {
             if (this.responseType === "" || this.responseType === "text") {
-              observe(this.__kotibUrl, this.responseText);
+              observe(this.__kotibUrl, this.responseText, "xhr");
             }
           } catch (_) {
             /* ignore */

@@ -118,6 +118,17 @@ function mediaType(s) {
   return "file";
 }
 
+// Instagram labels your own rows with a "You:" prefix (localised). That prefix is a far
+// stronger direction signal than geometry — and the row is a duplicate of what the
+// composer already captured, so it must never be re-emitted as inbound.
+const OWN_PREFIX = /^(you|siz|sen|вы|ты)\s*:\s*/i;
+
+function isOwnRow(text) {
+  if (OWN_PREFIX.test(text)) return true;
+  const lastSent = lastKey.slice(lastKey.indexOf(":") + 1);
+  return !!lastSent && (text === lastSent || text.endsWith(lastSent));
+}
+
 // True system chrome (not a message at all) — reactions, receipts, typing, calls.
 const IG_SKIP = [
   /^.+ reacted .* to (your|a) message$/i,
@@ -237,7 +248,9 @@ function armInboundObserver() {
                                    message_type: media.type });
           continue;
         }
-        if (isSkippable(text) || text === lastKey.slice(lastKey.indexOf(":") + 1)) continue;
+        // Our own message echoed back into the thread — the composer already reported it.
+        if (isOwnRow(text)) continue;
+        if (isSkippable(text)) continue;
         if (!looksIncoming(node)) continue;
         seenInbound.add(key);
         if (seenInbound.size > 2000) seenInbound.clear();
