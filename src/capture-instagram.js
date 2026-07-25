@@ -146,6 +146,26 @@ function isSkippable(text) {
   return IG_SKIP.some((re) => re.test(text));
 }
 
+// The peer's @username, read from the profile link in the thread header. This is the
+// bridge to the server: Instagram Web's thread id is NOT Meta's thread id, but the Graph
+// API lists each thread's participants by username + IGSID.
+const RESERVED_PATHS = new Set([
+  "direct", "explore", "reels", "stories", "accounts", "p", "tv", "about", "legal",
+  "privacy", "terms", "emails", "challenge", "settings", "your_activity", "s",
+]);
+
+function peerUsername() {
+  for (const link of document.querySelectorAll("a[href^='/']")) {
+    const match = (link.getAttribute("href") || "").match(/^\/([A-Za-z0-9._]{1,30})\/$/);
+    if (!match) continue;
+    const name = match[1];
+    if (RESERVED_PATHS.has(name.toLowerCase())) continue;
+    const rect = link.getBoundingClientRect();
+    if (rect.top >= 0 && rect.top < 200 && rect.width > 0) return name; // header region
+  }
+  return "";
+}
+
 // instagram.com/direct/t/<thread_id>/ — the stable conversation id.
 function threadId() {
   const m = location.pathname.match(/\/direct\/t\/(\d+)/);
@@ -181,6 +201,7 @@ function report(text, via) {
     direction: "outbound",
     chat_id: tid,
     peer_id: (peer && peer.id) || "",
+    peer_username: peerUsername(),
     sent_at: new Date().toISOString(),
     text,
     message_type: "text",
@@ -239,6 +260,7 @@ function armInboundObserver() {
         if (seenInbound.has(key)) continue;
         const peer = threads.get(tid);
         const base = { chat_id: tid, peer_id: (peer && peer.id) || "",
+                       peer_username: peerUsername(),
                        sent_at: new Date().toISOString() };
 
         const media = parseMediaPlaceholder(text);
