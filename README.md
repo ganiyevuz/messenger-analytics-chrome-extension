@@ -13,9 +13,10 @@ runner required.
 > a given real account — not both. They write to different `Account` rows, so double
 > coverage duplicates conversations.
 
-**Read-only toward Telegram/Instagram.** It observes the DOM/URL and (on Instagram) the API
-responses the page already fetches — it never issues a request, sends, edits, or marks
-messages, so it cannot disturb the monitored account. Messages sent
+**Read-only toward Telegram/Instagram.** It observes the rendered page and URL — it never
+issues a request, sends, edits, or marks messages, so it cannot disturb the monitored
+account. (The dev build additionally observes responses the page already fetched; that is
+not shipped to production.) Messages sent
 *without* the extension running produce no event and stay `attribution_missing` (excluded
 from the employee's KPI), by design.
 
@@ -60,9 +61,10 @@ Inbound (customer) bubbles are captured too — their `data-mid` is already the 
 id, so they're emitted immediately with peer id + mid + timestamp + text read from the
 bubble.
 
-**Instagram Web** — two paths, network first.
+**Instagram Web** — the DOM path is what ships. (A second, network-based path exists in the
+dev build only; see "Dev vs production builds" below.)
 
-1. **Network (opportunistic).** `src/ig-net.js` runs in the **page world**
+1. **Network (dev build only).** `src/ig-net.js` runs in the **page world**
    (`"world": "MAIN"`, `document_start` — a content script can't patch the page's `fetch`)
    and passively observes DM-related responses. When a build exposes JSON it yields
    `item_id`, `thread_id`, participant **IGSIDs**, `item_type` and microsecond timestamps.
@@ -71,9 +73,10 @@ bubble.
    do **not** decode — it would be fragile, CPU-heavy and could break on any release. The
    socket is still watched for JSON text frames; binary frames are only counted.
    Set `localStorage.kotib_ig_debug = 1` to log every observed endpoint (`[Kotib/net]`).
-2. **DOM (fallback).** The old composer/bubble scraping, used only while the network path
-   is quiet (10-minute trust window), so an Instagram API change degrades instead of going
-   silent.
+2. **DOM (the production path).** Composer/bubble scraping plus the peer's `@username`
+   from the thread header. In dev it yields to the network path while that is live
+   (10-minute trust window); in production it is the only path, since `ig-net.js` is not
+   shipped.
 
 Strictly passive: it wraps `fetch`/`XHR` to read responses the page requested anyway —
 never issues a request, never reads request bodies (they carry tokens), never writes.
@@ -81,16 +84,45 @@ History replayed when opening a thread feeds the thread→IGSID map but is **not
 new activity (only messages within a 2-minute live window are). Note `"world": "MAIN"`
 requires Chrome/Edge 111+.
 
-**Where the peer id really comes from.** Because the page can't hand us the customer's
-IGSID, the backend resolves it from the **official Graph API**: `GET
-/{ig-user-id}/conversations` returns each thread with its participants, and Meta's
-conversation id encodes the same numeric thread id the web URL uses (base64 of
-`ig_thread:<id>`). So a DOM-only event carrying just the thread id still resolves to the
-right customer — see `apps/integrations/meta/threads.py`. The result is cached and written
-back onto the event, so a thread costs at most one lookup.
+**Where the peer id really comes from — the @username.** Verified against a live account:
+Instagram Web's URL thread id (`/direct/t/18042929471521064/`) is **not** Meta's thread id
+(the Graph API uses a 128-bit `ig_dm:340282366841710301244261452912879489402`), so thread
+ids cannot bridge the two sides. What does is the **username**: the extension reads the
+peer's `@username` from the DM header, and the backend maps it to the customer's IGSID via
+`GET /{ig-user-id}/conversations`, which lists each thread's participants by username *and*
+IGSID — see `apps/integrations/meta/threads.py`. The result is cached and written back onto
+the event, so a thread costs at most one lookup.
 
-Instagram's `item_id` is a different namespace from the webhook's `mid`, so it is used for
-dedup/audit rather than direct id matching — the IGSID does the joining.
+Instagram's `item_id` (dev-only, from the network path) is a different namespace from the
+webhook's `mid`, so it is never used for id matching — the IGSID does the joining.
+
+## Dev vs production builds
+
+The source tree **is** the dev build: console logging on, `localhost` origins, and the
+Instagram page-world network observer (`src/ig-net.js`) enabled. Load `extension/`
+unpacked and everything works.
+
+The production package is generated — never ship the source tree:
+
+```bash
+node build.js --api https://api.kotib.uz --app https://app.kotib.uz
+cd dist && zip -r ../kotib-attribution-0.3.1.zip .
+```
+
+| | dev (`extension/`) | prod (`dist/`) |
+|---|---|---|
+| Console logging | on | **off** (would print message text) |
+| Origins | localhost + prod | **prod only** |
+| `src/ig-net.js` (page-world network observer) | included | **excluded** |
+
+**Why production drops `ig-net.js`:** it wraps `fetch`/`XHR`/`WebSocket` inside
+instagram.com, which is the biggest Chrome-review and Instagram-ToS risk. It is no longer
+needed — the customer's IGSID is resolved server-side from their @username via Meta's
+official Graph API (`apps/integrations/meta/threads.py`). `capture-instagram.js` degrades
+to its DOM path automatically: with no observer, its network listener simply never fires.
+
+The build fails loudly if a dev origin or an enabled debug flag survives into the package.
+See `STORE_LISTING.md` for review answers and `PRIVACY.md` for the data policy.
 
 ## Install (unpacked, for the pilot)
 
@@ -135,7 +167,8 @@ unreachable, it won't nag: your token is kept and the flush retries.)
 | `src/capture-core.js` | Shared: `KotibCapture.sendEvent`, dedupe, background messaging |
 | `src/capture-telegram.js` | Telegram Web capture (bubble attributes, wait-for-send) |
 | `src/capture-instagram.js` | Instagram Web capture (network events + DOM fallback) |
-| `src/ig-net.js` | Page-world DM API observer (message ids, IGSIDs, types) |
+| `src/ig-net.js` | Page-world DM API observer — **dev only**, excluded from prod |
+| `build.js` | Produces the production package in `dist/` |
 | `src/background.js` | Batching queue + periodic flush (survives brief outages) |
 | `src/api.js` | Authenticated fetch with one-shot JWT refresh |
 | `src/popup.{html,js}` | Status / launcher UI (opens the login page when signed out) |
