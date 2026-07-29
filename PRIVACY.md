@@ -2,7 +2,7 @@
 
 **Effective:** 2026-07-26 · **Applies to:** the "Kotib Attribution" Chrome/Edge extension
 
-> Publish this at a stable HTTPS URL (e.g. `https://kotib.uz/privacy/extension`) and put
+> Publish this at a stable HTTPS URL (e.g. `https://monitoring.jakhongir.dev/privacy/extension`) and put
 > that URL in the Chrome Web Store listing / your customer contracts. Items marked
 > **[CONFIRM]** must be checked against your legal entity and contracts before publishing.
 
@@ -121,4 +121,4 @@ deploying employers before taking effect.
 
 ## 11. Contact
 
-**[CONFIRM]** XCDM Digital Product Studio — info@xcdm.uz · https://kotib.uz
+**[CONFIRM]** XCDM Digital Product Studio — info@xcdm.uz · https://monitoring.jakhongir.dev

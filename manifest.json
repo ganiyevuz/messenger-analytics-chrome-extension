@@ -18,8 +18,7 @@
     "https://*.instagram.com/*",
     "http://localhost:8000/*",
     "http://localhost:5173/*",
-    "https://api.kotib.example/*",
-    "https://app.kotib.example/*"
+    "https://monitoring.jakhongir.dev/*"
   ],
   "background": {
     "service_worker": "src/background.js",
@@ -60,7 +59,7 @@
     {
       "matches": [
         "http://localhost:5173/*",
-        "https://app.kotib.example/*"
+        "https://monitoring.jakhongir.dev/*"
       ],
       "js": [
         "src/bridge-kotib.js"

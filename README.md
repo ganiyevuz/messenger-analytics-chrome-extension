@@ -118,9 +118,14 @@ unpacked and everything works.
 The production package is generated — never ship the source tree:
 
 ```bash
-node build.js --api https://api.kotib.uz --app https://app.kotib.uz
-cd dist && zip -r ../kotib-attribution-0.3.1.zip .
+node build.js                    # defaults to --api/--app https://monitoring.jakhongir.dev
+cd dist && zip -r ../kotib-attribution-0.3.3.zip .
 ```
+
+Pass `--api` / `--app` explicitly to target another deployment. Both default to
+`https://monitoring.jakhongir.dev`; the API and the SPA share one host
+(`FRONTEND_OAUTH_REDIRECT_URL` in `.env.prod` is on the same domain). The zip name should
+match `manifest.json` → `version`, which `build.js` echoes at the end of a successful run.
 
 | | dev (`extension/`) | prod (`dist/`) |
 |---|---|---|
@@ -140,8 +145,11 @@ See `STORE_LISTING.md` for review answers and `PRIVACY.md` for the data policy.
 ## Install (unpacked, for the pilot)
 
 1. Point it at your backend: set the **Backend URL** in the popup, and make sure that
-   origin is in `manifest.json` → `host_permissions` (defaults include
-   `http://localhost:8000`; replace `https://api.kotib.example` with your domain).
+   origin is in `manifest.json` → `host_permissions`. It already lists
+   `http://localhost:8000`, `http://localhost:5173` and `https://monitoring.jakhongir.dev`
+   — add your own host if you deploy elsewhere. Note the extension appends `/api/v1/...`
+   itself, so the Backend URL is the bare origin (`https://monitoring.jakhongir.dev`), not
+   a path.
 2. `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select this
    `extension/` folder. (Edge: `edge://extensions`.)
 3. Click the toolbar icon and sign in one of two ways:
@@ -205,7 +213,16 @@ Set `DEBUG = true` (default) and filter on `[Kotib]`:
   redesign can break capture; the selectors are centralized for quick fixes. This fragility
   is inherent to web-client capture and is why the server side stays the source of truth for
   message *content* — the extension only adds *who*.
-- Telegram: only the **"K" client** (web.telegram.org, the default); only user DMs.
-- Instagram: precise while the network path works; the DOM fallback remains text+time only.
+- Telegram: only the **"K" client** (web.telegram.org, the default); only user DMs. Group
+  chats are out of scope on the server side too, so there is nothing to attribute there.
+- Instagram (production): DOM path only, so an event carries the peer `@username` +
+  timestamp + text rather than a message id. The join to the customer is the **IGSID
+  resolved server-side from that username** via the Graph API, not an id match — accurate,
+  but it costs one cached `GET /{ig-user-id}/conversations` lookup per new thread. The
+  dev-only network path yields ids directly; it is not shipped (see above).
+- Correlation is **best-effort inline plus a sweep every 2 minutes**, and an event stays
+  `pending` until the server-side message it belongs to exists. An employee working a
+  channel that has no runner session or webhook connected will generate events that never
+  correlate.
 - Toolbar/store icons live in `icons/` (16/32/48/128 px, regenerate with the Pillow
   snippet in the repo if you rebrand).

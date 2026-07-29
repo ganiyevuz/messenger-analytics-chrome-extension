@@ -17,7 +17,7 @@
  *   4. Non-standard manifest keys stripped.
  *
  * Usage:
- *   node build.js --api https://api.kotib.uz --app https://app.kotib.uz [--out dist]
+ *   node build.js --api https://monitoring.jakhongir.dev --app https://monitoring.jakhongir.dev [--out dist]
  *   cd dist && zip -r ../kotib-attribution-<version>.zip .
  */
 const fs = require("fs");
@@ -32,8 +32,8 @@ function arg(name, fallback) {
   return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
 
-const API = arg("api", "https://api.kotib.uz").replace(/\/+$/, "");
-const APP = arg("app", "https://app.kotib.uz").replace(/\/+$/, "");
+const API = arg("api", "https://monitoring.jakhongir.dev").replace(/\/+$/, "");
+const APP = arg("app", "https://monitoring.jakhongir.dev").replace(/\/+$/, "");
 const OUT = path.join(ROOT, arg("out", "dist"));
 
 function isProductionOrigin(pattern) {

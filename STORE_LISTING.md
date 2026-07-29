@@ -45,12 +45,14 @@ open conversation so they can be attributed.
 wildcard is required because Instagram serves the direct-messages interface from more than
 one subdomain.
 
-**Host `https://api.kotib.uz/*`** — the employer's Kotib backend. This is the sole
-destination of captured data and the endpoint that authenticates the employee.
+**Host `https://monitoring.jakhongir.dev/*`** — the employer's Kotib backend and web
+dashboard, which share one origin. Two uses, both first-party:
 
-**Host `https://app.kotib.uz/*`** — the Kotib web dashboard. A content script reads the
-existing signed-in session so the employee can enable the extension with one click instead
-of retyping credentials. It reads only its own product's session token, on its own domain.
+- It is the **sole destination of captured data** and the endpoint that authenticates the
+  employee.
+- A content script reads the existing signed-in dashboard session so the employee can
+  enable the extension with one click instead of retyping credentials. It reads only its
+  own product's session token, on its own domain.
 
 **Remote code** — none. All logic ships inside the package; there is no `eval`, no
 `new Function`, and nothing is fetched and executed.
