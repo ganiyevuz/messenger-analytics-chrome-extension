@@ -6,7 +6,7 @@
 //   2) a MutationObserver on new outgoing bubbles (fallback)
 // FRAGILE: selectors track Telegram Web's current DOM — inspect + update here if capture
 // stops. Debug in the page console (F12), filter "[Kotib]".
-const { log, sendEvent } = window.KotibCapture;
+const { log, sendEvent, onInvalidated } = window.KotibCapture;
 
 const SELECTORS = {
   input: ".input-message-input, div[contenteditable='true'][data-tab], .composer_rich_textarea",
@@ -269,7 +269,7 @@ function armObserver() {
 // `document`) while inbound silently stopped after the first chat switch. Re-arm
 // whenever the live container is no longer the one being observed.
 armObserver();
-setInterval(() => {
+const rearmTimer = setInterval(() => {
   if (
     !observedContainer ||
     !document.contains(observedContainer) ||
@@ -278,3 +278,10 @@ setInterval(() => {
     armObserver();
   }
 }, 1000);
+
+// Stop cleanly if the extension is reloaded out from under this tab.
+onInvalidated(() => {
+  clearInterval(rearmTimer);
+  observer?.disconnect();
+  observer = null;
+});

@@ -10,7 +10,56 @@ window.KotibCapture = (() => {
   // the adapters de-dupe those locally.
   const seen = new Set();
 
+  // Reloading/updating the extension orphans the content scripts already running in open
+  // tabs: their chrome.runtime handle dies, and every call throws "Extension context
+  // invalidated". Uncaught inside a MutationObserver that fires on each DOM change, that
+  // is an endless console flood. Detect it once, tear the adapters down, and tell the
+  // employee what to do — a tab reload re-injects the current script.
+  let invalidated = false;
+  const teardown = [];
+
+  const contextAlive = () => {
+    try {
+      return !!chrome.runtime?.id;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  function markInvalidated() {
+    if (invalidated) return;
+    invalidated = true;
+    console.warn("[Kotib] extension was reloaded — reload this tab to resume capture");
+    while (teardown.length) {
+      try {
+        teardown.pop()();
+      } catch (_) {
+        /* nothing useful to do while tearing down */
+      }
+    }
+    try {
+      hideBanner();
+      showBanner({
+        title: "Kotib was updated",
+        body: "Reload this tab to resume recording — messages sent meanwhile aren't captured.",
+        action: "reload",
+      });
+    } catch (_) {
+      /* banner is best-effort */
+    }
+  }
+
+  // Adapters register their observers/intervals so capture stops cleanly on invalidation.
+  function onInvalidated(fn) {
+    teardown.push(fn);
+  }
+
   function sendEvent(channel, ev) {
+    if (invalidated) return;
+    if (!contextAlive()) {
+      markInvalidated();
+      return;
+    }
     if (!ev.chat_id) {
       log("skip: no chat id", { channel, ev });
       return;
@@ -26,10 +75,16 @@ window.KotibCapture = (() => {
     }
     const event = { channel, ...ev };
     log("CAPTURED send", event);
-    chrome.runtime.sendMessage({ type: "attribution_event", event }, () => {
-      if (chrome.runtime.lastError) log("sendMessage error:", chrome.runtime.lastError.message);
-      else log("handed to background");
-    });
+    try {
+      chrome.runtime.sendMessage({ type: "attribution_event", event }, () => {
+        if (chrome.runtime.lastError) log("sendMessage error:", chrome.runtime.lastError.message);
+        else log("handed to background");
+      });
+    } catch (err) {
+      // Throws synchronously once the context is gone — never let it escape into the
+      // MutationObserver callback that called us.
+      markInvalidated();
+    }
   }
 
   // On a capture site, confirm the employee is signed in. If not, the background opens
@@ -54,7 +109,11 @@ window.KotibCapture = (() => {
     return n;
   }
 
-  function showBanner() {
+  function showBanner(opts) {
+    const title = (opts && opts.title) || "Sign in to Kotib";
+    const body =
+      (opts && opts.body) || "Your Telegram & Instagram messages aren't being recorded yet.";
+    const action = opts && opts.action; // omitted -> the default "Sign in" button
     if (document.getElementById("kotib-auth-banner")) return;
     if (!document.getElementById("kotib-auth-style")) {
       const st = document.createElement("style");
@@ -87,12 +146,8 @@ window.KotibCapture = (() => {
 
     const txt = el("div", "flex:1 1 auto;line-height:1.4");
     txt.append(
-      el("div", "font-weight:700;font-size:15px;letter-spacing:-.2px", "Sign in to Kotib"),
-      el(
-        "div",
-        "color:#bcbbd0;font-size:12.5px;margin-top:2px",
-        "Your Telegram & Instagram messages aren't being recorded yet."
-      )
+      el("div", "font-weight:700;font-size:15px;letter-spacing:-.2px", title),
+      el("div", "color:#bcbbd0;font-size:12.5px;margin-top:2px", body)
     );
 
     const btn = el(
@@ -100,9 +155,13 @@ window.KotibCapture = (() => {
       "flex:0 0 auto;border:0;border-radius:11px;padding:11px 20px;cursor:pointer;color:#fff;" +
         "font:700 13.5px system-ui;background:linear-gradient(145deg,#8a72ff,#6b4eff);" +
         "box-shadow:0 8px 20px rgba(107,78,255,.5)",
-      "Log in"
+      action === "reload" ? "Reload" : "Log in"
     );
-    btn.addEventListener("click", () => chrome.runtime.sendMessage({ type: "open_login" }));
+    btn.addEventListener("click", () => {
+      // The reload variant must not touch chrome.runtime — that is exactly what is dead.
+      if (action === "reload") return location.reload();
+      chrome.runtime.sendMessage({ type: "open_login" });
+    });
 
     const close = el(
       "button",
@@ -135,5 +194,5 @@ window.KotibCapture = (() => {
 
   requireAuth();
 
-  return { log, sendEvent, requireAuth };
+  return { log, sendEvent, requireAuth, onInvalidated };
 })();

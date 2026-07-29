@@ -12,7 +12,7 @@
 //    silent.
 //
 // Read-only throughout: we observe, never send.
-const { log, sendEvent } = window.KotibCapture;
+const { log, sendEvent, onInvalidated } = window.KotibCapture;
 
 const NET_TAG = "__kotib_ig_net__";
 // A message older than this is history being rendered (opening a thread replays it) —
@@ -243,11 +243,13 @@ function looksIncoming(row) {
   return rect.left + rect.width / 2 < parent.left + parent.width / 2;
 }
 
+let inboundObserver = null;
+
 function armInboundObserver() {
   const container = document.querySelector("[role='grid'], main [aria-label]");
   if (!container) return false;
   const armedAt = Date.now();
-  new MutationObserver((mutations) => {
+  inboundObserver = new MutationObserver((mutations) => {
     if (Date.now() - armedAt < 2000 || netIsLive()) return;
     for (const mut of mutations) {
       for (const node of mut.addedNodes) {
@@ -280,12 +282,22 @@ function armInboundObserver() {
                                  message_type: "text" });
       }
     }
-  }).observe(container, { childList: true, subtree: true });
+  });
+  inboundObserver.observe(container, { childList: true, subtree: true });
   log("IG inbound observer armed (fallback)");
   return true;
 }
 
+let armTimer = null;
 if (!armInboundObserver()) {
-  const iv = setInterval(() => armInboundObserver() && clearInterval(iv), 1500);
-  setTimeout(() => clearInterval(iv), 30000);
+  armTimer = setInterval(() => armInboundObserver() && clearInterval(armTimer), 1500);
+  setTimeout(() => clearInterval(armTimer), 30000);
 }
+
+// Reloading the extension orphans this script; stop observing instead of throwing
+// "Extension context invalidated" on every DOM mutation Instagram makes.
+onInvalidated(() => {
+  clearInterval(armTimer);
+  inboundObserver?.disconnect();
+  inboundObserver = null;
+});
