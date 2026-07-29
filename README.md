@@ -2,16 +2,19 @@
 
 Chrome/Edge (Manifest V3) extension for **attribution mode 3**. Each sales employee
 installs it and logs in with their Kotib dashboard account. While they work in **Telegram
-Web** or **Instagram Web**, the extension captures the whole conversation — **both the
-messages they send (outbound) and the customer's (inbound)** — and streams them to the
-backend, which ingests them into the employee's dedicated *extension account* and stamps
-each outbound conversation with the employee. So the extension is a **self-contained
-capture channel**: conversations are built entirely from the web client, no server-side
-runner required.
+Web** or **Instagram Web**, it captures who sent what, and posts those signals to the
+backend so each conversation can be attributed to the employee who handled it.
 
-> **One source per account.** Use the extension **or** the server-side runner/webhook for
-> a given real account — not both. They write to different `Account` rows, so double
-> coverage duplicates conversations.
+> **The extension is NOT a message source.** It answers *who*, never *what*. Its POSTs
+> create `AttributionEvent` rows only — no `RawMessage`, no `Conversation`. Messages
+> themselves must arrive from a server-side channel (the Telegram runner, the Meta
+> webhook, or the web widget); correlation then matches an event to the stored message
+> and stamps `Conversation.employee` (`attribution_source=mode_3_extension`).
+>
+> **So the extension alone produces nothing visible.** With no runner session and no
+> webhook connected, events pile up as `pending` and no conversation ever appears. This
+> matches PHASE1_SPEC §5.2 mode 3: "the backend correlates with the server-side message
+> on chat_id + timestamp".
 
 **Read-only toward Telegram/Instagram.** It observes the rendered page and URL — it never
 issues a request, sends, edits, or marks messages, so it cannot disturb the monitored
@@ -28,11 +31,21 @@ Instagram Web ─┘ capture-instagram.js ┘─▶ capture-core.js ─▶ backg
    │                                                                │ JWT
    │                                        POST /api/v1/integrations/attribution/events
    ▼                                                                ▼
-(employee logs in with dashboard account)   backend record_capture(): ingest_raw_message
-                                             into the employee's extension account;
-                                             outbound → Conversation.employee = them
-                                             (attribution_source=mode_3_extension)
+(employee logs in with dashboard account)   AttributionEvent rows (status=pending)
+                                                        │
+              correlate_attribution_events (Celery beat, every 2 min, in `worker`)
+                                                        ▼
+                                  matched to the RawMessage the RUNNER/WEBHOOK stored
+                                  → Conversation.employee (attribution_source=mode_3_extension)
 ```
+
+Debugging where it stopped:
+
+| Symptom | Look at |
+|---|---|
+| Nothing posted | extension service worker console (`chrome://extensions` → service worker) |
+| Posted but rejected | `docker compose logs -f backend` — 4xx, plus `attribution.accepted` on success |
+| Accepted, still no conversation | no server-side message to match: check the runner/webhook, and `AttributionEvent.status` (`pending` = nothing to correlate with yet) |
 
 Auth is a normal dashboard login: the popup calls `/api/v1/auth/token`, stores the JWT,
 and the background worker posts events with `Authorization: Bearer`. Because the request
