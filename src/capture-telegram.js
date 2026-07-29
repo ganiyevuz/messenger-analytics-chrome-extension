@@ -211,41 +211,70 @@ document.addEventListener(
 );
 
 let observerArmedAt = 0;
+let observer = null;
+let observedContainer = null;
+
+function liveContainer() {
+  return (
+    SELECTORS.messagesContainer
+      .split(",")
+      .map((s) => document.querySelector(s.trim()))
+      .find(Boolean) || null
+  );
+}
+
+// Every bubble matching `selector` inside an added subtree. Telegram appends several in
+// one mutation batch (a burst of messages, a group re-render), so stopping at the first
+// match silently dropped the rest.
+function bubblesIn(node, selector) {
+  const found = [];
+  if (node.matches?.(selector)) found.push(node);
+  node.querySelectorAll?.(selector).forEach((n) => found.push(n));
+  return found;
+}
+
 function armObserver() {
-  const container = SELECTORS.messagesContainer
-    .split(",")
-    .map((s) => document.querySelector(s.trim()))
-    .find(Boolean);
+  const container = liveContainer();
   if (!container) return false;
+  if (container === observedContainer && observer) return true;
+
+  observer?.disconnect();
+  observedContainer = container;
   observerArmedAt = Date.now();
-  new MutationObserver((mutations) => {
-    if (Date.now() - observerArmedAt < 2000) return; // ignore history render burst
+  observer = new MutationObserver((mutations) => {
+    if (Date.now() - observerArmedAt < 2000) return; // ignore the history render burst
     for (const mut of mutations) {
       for (const node of mut.addedNodes) {
         if (node.nodeType !== 1) continue;
-        const isOut = SELECTORS.outgoingBubble
-          .split(",")
-          .some((s) => node.matches?.(s.trim()) || node.querySelector?.(s.trim()));
-        if (isOut) {
+        const outgoing = bubblesIn(node, SELECTORS.outgoingBubble);
+        if (outgoing.length) {
           log("observer: outgoing bubble added");
-          completeWithBubble(node);
-          return;
+          completeWithBubble(outgoing[0]);
+          continue; // not `return`: other bubbles in this batch still need handling
         }
-        const isIn = node.matches?.(SELECTORS.incomingBubble) ||
-          node.querySelector?.(SELECTORS.incomingBubble);
-        if (isIn) {
+        for (const bubble of bubblesIn(node, SELECTORS.incomingBubble)) {
           log("observer: incoming bubble added");
-          emitInbound(node.matches?.(SELECTORS.incomingBubble) ? node : node.querySelector(SELECTORS.incomingBubble));
-          return;
+          emitInbound(bubble);
         }
       }
     }
-  }).observe(container, { childList: true, subtree: true });
+  });
+  observer.observe(container, { childList: true, subtree: true });
   log("observer armed on", container.className);
   return true;
 }
 
-if (!armObserver()) {
-  const iv = setInterval(() => armObserver() && clearInterval(iv), 1000);
-  setTimeout(() => clearInterval(iv), 30000);
-}
+// Telegram REPLACES the whole message container when you switch chats, which left this
+// observer bound to a detached node: outbound kept working (its listeners live on
+// `document`) while inbound silently stopped after the first chat switch. Re-arm
+// whenever the live container is no longer the one being observed.
+armObserver();
+setInterval(() => {
+  if (
+    !observedContainer ||
+    !document.contains(observedContainer) ||
+    liveContainer() !== observedContainer
+  ) {
+    armObserver();
+  }
+}, 1000);
