@@ -22,7 +22,7 @@ Google verifies them. Start that early — it gates publication in the EEA.
 ## Single purpose
 
 > Kotib Attribution records the business conversations an employee holds with customers on
-> Telegram Web and Instagram Web, and reports them to that employer's Kotib Monitoring
+> Telegram Web and Instagram Web, and reports them to that employer's Messenger Analytics
 > account so the conversation can be attributed to the employee who handled it.
 
 One purpose, one data flow, one destination.

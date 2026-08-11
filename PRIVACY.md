@@ -10,7 +10,7 @@
 
 Kotib Attribution is **workplace software**, installed by an employer on the devices of its
 own sales staff. It records the business conversations those employees hold with customers
-on Telegram Web and Instagram Web, so the employer's Kotib Monitoring account can attribute
+on Telegram Web and Instagram Web, so the employer's Messenger Analytics account can attribute
 each conversation to the employee who handled it and score the quality of service.
 
 It is **not** a consumer product and is not intended for personal use.
