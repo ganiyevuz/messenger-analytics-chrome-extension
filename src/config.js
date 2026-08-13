@@ -2,7 +2,7 @@
 // chrome.storage.local, set from the popup. Keep host_permissions in manifest.json in
 // sync with whatever base URL you point this at.
 export const DEFAULT_BASE_URL = "http://localhost:8000";
-// The Kotib web app (SPA). "Sign in with Kotib" opens it so the bridge content script can
+// The Messenger Analytics web app (SPA). "Sign in with Messenger Analytics" opens it so the bridge content script can
 // read the already-signed-in session token. Keep in sync with the manifest content-script
 // match + host_permissions for the frontend.
 export const DEFAULT_FRONTEND_URL = "http://localhost:5173";

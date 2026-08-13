@@ -12,20 +12,20 @@
 // A content script can't patch the page's fetch (isolated world), which is why this file
 // is injected with "world": "MAIN" in the manifest.
 (function () {
-  const TAG = "__kotib_ig_net__";
+  const TAG = "__msganalytics_ig_net__";
   // Broad on purpose: we cannot know which endpoint carries DMs on a given Instagram
   // build, so we look at anything plausibly messaging-related and let harvest() decide.
   const INTERESTING = /direct|graphql|threads|inbox|messag|mqtt|realtime|api\/v1/i;
   // Pure telemetry — never contains messages, and often ad-blocked anyway.
   const NOISE = /\/ajax\/(bz|qm)\b|\/logging|\/rsrc\.php|graph\.facebook/i;
   const MAX_DEPTH = 14;
-  // Flip to true (or set window.__kotibIgDebug = true) to log every observed endpoint —
+  // Flip to true (or set window.__msganalyticsIgDebug = true) to log every observed endpoint —
   // that is how we discover where a given Instagram build puts its DM payloads.
   let DEBUG = false;
   try {
-    DEBUG = !!window.localStorage.getItem("kotib_ig_debug");
+    DEBUG = !!window.localStorage.getItem("msganalytics_ig_debug");
   } catch (_) { /* storage blocked */ }
-  const dbg = (...a) => (DEBUG || window.__kotibIgDebug) && console.log("[Kotib/net]", ...a);
+  const dbg = (...a) => (DEBUG || window.__msganalyticsIgDebug) && console.log("[MessengerAnalytics/net]", ...a);
 
   function post(payload) {
     try {
@@ -143,17 +143,17 @@
   const originalSend = XMLHttpRequest.prototype.send;
 
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    this.__kotibUrl = url;
+    this.__msganalyticsUrl = url;
     return originalOpen.call(this, method, url, ...rest);
   };
 
   XMLHttpRequest.prototype.send = function (...args) {
     try {
-      if (INTERESTING.test(this.__kotibUrl || "")) {
+      if (INTERESTING.test(this.__msganalyticsUrl || "")) {
         this.addEventListener("load", () => {
           try {
             if (this.responseType === "" || this.responseType === "text") {
-              observe(this.__kotibUrl, this.responseText, "xhr");
+              observe(this.__msganalyticsUrl, this.responseText, "xhr");
             }
           } catch (_) {
             /* ignore */

@@ -1,14 +1,14 @@
-// Bridge content script — runs on the Kotib web app. Reads the already-signed-in session
-// token from the SPA's localStorage and hands it to the extension, so "Sign in with Kotib"
+// Bridge content script — runs on the Messenger Analytics web app. Reads the already-signed-in session
+// token from the SPA's localStorage and hands it to the extension, so "Sign in with Messenger Analytics"
 // needs no password. It only reads its own origin's storage and sends it to our background;
 // it never touches the page otherwise.
 //
 // If your SPA stores tokens under different keys, add them below (or have it write a single
-// blob: localStorage["kotib.auth"] = JSON.stringify({ access, refresh, apiBase })).
+// blob: localStorage["msganalytics.auth"] = JSON.stringify({ access, refresh, apiBase })).
 (function () {
-  const ACCESS_KEYS = ["access", "accessToken", "kotib_access", "kotib.access"];
-  const REFRESH_KEYS = ["refresh", "refreshToken", "kotib_refresh", "kotib.refresh"];
-  const BLOB_KEYS = ["kotib.auth", "auth", "authTokens", "tokens"];
+  const ACCESS_KEYS = ["access", "accessToken", "msganalytics_access", "msganalytics.access"];
+  const REFRESH_KEYS = ["refresh", "refreshToken", "msganalytics_refresh", "msganalytics.refresh"];
+  const BLOB_KEYS = ["msganalytics.auth", "auth", "authTokens", "tokens"];
 
   function fromBlob() {
     for (const k of BLOB_KEYS) {
@@ -45,7 +45,7 @@
     const t = readTokens();
     if (t && t.access) {
       try {
-        chrome.runtime.sendMessage({ type: "kotib_session", ...t });
+        chrome.runtime.sendMessage({ type: "msganalytics_session", ...t });
       } catch (_) {
         /* extension gone */
       }

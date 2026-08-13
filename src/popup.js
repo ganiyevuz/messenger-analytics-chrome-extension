@@ -34,7 +34,7 @@ async function init() {
   show("authed");
 }
 
-// Both open the full login page; "?sso=1" auto-starts the Kotib session sign-in there.
+// Both open the full login page; "?sso=1" auto-starts the Messenger Analytics session sign-in there.
 $("ssoLogin").addEventListener("click", () => openLoginPage("?sso=1"));
 $("pwLogin").addEventListener("click", () => openLoginPage());
 $("logout").addEventListener("click", async () => {

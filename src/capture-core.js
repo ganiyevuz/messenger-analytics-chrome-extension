@@ -1,9 +1,9 @@
 // Shared capture core, injected on every supported host before the host adapter.
-// Exposes window.KotibCapture.{log, sendEvent}. The per-host adapters (capture-telegram.js,
+// Exposes window.MessengerAnalyticsCapture.{log, sendEvent}. The per-host adapters (capture-telegram.js,
 // capture-instagram.js) read the DOM their own way and funnel captured sends through here.
-window.KotibCapture = (() => {
+window.MessengerAnalyticsCapture = (() => {
   const DEBUG = true;
-  const log = (...a) => DEBUG && console.log("[Kotib]", ...a);
+  const log = (...a) => DEBUG && console.log("[MessengerAnalytics]", ...a);
 
   // De-dupe by channel + message id: distinct messages are all captured; one message is
   // never counted twice. Events without a message id (e.g. Instagram) carry no key here —
@@ -29,7 +29,7 @@ window.KotibCapture = (() => {
   function markInvalidated() {
     if (invalidated) return;
     invalidated = true;
-    console.warn("[Kotib] extension was reloaded — reload this tab to resume capture");
+    console.warn("[MessengerAnalytics] extension was reloaded — reload this tab to resume capture");
     while (teardown.length) {
       try {
         teardown.pop()();
@@ -40,7 +40,7 @@ window.KotibCapture = (() => {
     try {
       hideBanner();
       showBanner({
-        title: "Kotib was updated",
+        title: "Messenger Analytics was updated",
         body: "Reload this tab to resume recording — messages sent meanwhile aren't captured.",
         action: "reload",
       });
@@ -109,17 +109,46 @@ window.KotibCapture = (() => {
     return n;
   }
 
+  // The brand mark (speech bubble + bars), assembled node by node rather than via
+  // innerHTML: the hosts we inject into can enforce Trusted Types, which rejects an
+  // innerHTML assignment outright and would take the whole banner down with it.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function brandMark(size) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 80 82");
+    svg.setAttribute("width", size);
+    svg.setAttribute("height", size);
+    const bubble = document.createElementNS(SVG_NS, "path");
+    bubble.setAttribute(
+      "d",
+      "M16 0H64a16 16 0 0 1 16 16v32a16 16 0 0 1-16 16H38L14 82V62.5A16 16 0 0 1 0 48V16A16 16 0 0 1 16 0Z"
+    );
+    bubble.setAttribute("fill", "#fff");
+    svg.appendChild(bubble);
+    for (const [x, y, h] of [[16, 36, 16], [34, 26, 26], [52, 16, 36]]) {
+      const bar = document.createElementNS(SVG_NS, "rect");
+      bar.setAttribute("x", x);
+      bar.setAttribute("y", y);
+      bar.setAttribute("width", 12);
+      bar.setAttribute("height", h);
+      bar.setAttribute("rx", 6);
+      bar.setAttribute("fill", "#5a3ff0");
+      svg.appendChild(bar);
+    }
+    return svg;
+  }
+
   function showBanner(opts) {
-    const title = (opts && opts.title) || "Sign in to Kotib";
+    const title = (opts && opts.title) || "Sign in to Messenger Analytics";
     const body =
       (opts && opts.body) || "Your Telegram & Instagram messages aren't being recorded yet.";
     const action = opts && opts.action; // omitted -> the default "Sign in" button
-    if (document.getElementById("kotib-auth-banner")) return;
-    if (!document.getElementById("kotib-auth-style")) {
+    if (document.getElementById("msganalytics-auth-banner")) return;
+    if (!document.getElementById("msganalytics-auth-style")) {
       const st = document.createElement("style");
-      st.id = "kotib-auth-style";
+      st.id = "msganalytics-auth-style";
       st.textContent =
-        "@keyframes kotib-drop{from{opacity:0;transform:translate(-50%,-22px)}" +
+        "@keyframes msganalytics-drop{from{opacity:0;transform:translate(-50%,-22px)}" +
         "to{opacity:1;transform:translate(-50%,0)}}";
       document.documentElement.appendChild(st);
     }
@@ -132,17 +161,17 @@ window.KotibCapture = (() => {
         "font-family:-apple-system,system-ui,'Segoe UI',sans-serif;" +
         "background:linear-gradient(180deg,#211f33,#17162a);" +
         "box-shadow:0 20px 55px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.06);" +
-        "animation:kotib-drop .3s cubic-bezier(.2,.85,.25,1)"
+        "animation:msganalytics-drop .3s cubic-bezier(.2,.85,.25,1)"
     );
-    bar.id = "kotib-auth-banner";
+    bar.id = "msganalytics-auth-banner";
 
     const logo = el(
       "div",
       "width:42px;height:42px;flex:0 0 auto;border-radius:12px;display:grid;place-items:center;" +
-        "font:800 21px system-ui;color:#fff;background:linear-gradient(145deg,#8a72ff,#6b4eff);" +
-        "box-shadow:0 6px 16px rgba(107,78,255,.55)",
-      "K"
+        "background:linear-gradient(145deg,#8a72ff,#6b4eff);" +
+        "box-shadow:0 6px 16px rgba(107,78,255,.55)"
     );
+    logo.appendChild(brandMark(23));
 
     const txt = el("div", "flex:1 1 auto;line-height:1.4");
     txt.append(
@@ -176,7 +205,7 @@ window.KotibCapture = (() => {
   }
 
   function hideBanner() {
-    const b = document.getElementById("kotib-auth-banner");
+    const b = document.getElementById("msganalytics-auth-banner");
     if (b) b.remove();
   }
 

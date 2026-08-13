@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kotib — Sign in</title>
+    <title>Messenger Analytics — Sign in</title>
     <style>
       :root {
         --accent: #6b4eff; --accent-hover: #5a3ff0;
@@ -79,13 +79,24 @@
   <body>
     <div class="card">
       <div class="brand">
-        <div class="logo">K</div>
-        <div><h1>Kotib Attribution</h1><p>Sign in to record your messages</p></div>
+        <div class="logo">
+          <svg viewBox="0 0 80 82" width="24" height="24" aria-hidden="true">
+            <path d="M16 0H64a16 16 0 0 1 16 16v32a16 16 0 0 1-16 16H38L14 82V62.5A16 16 0 0 1 0 48V16A16 16 0 0 1 16 0Z" fill="#fff"/>
+            <rect x="16" y="36" width="12" height="16" rx="6" fill="#5a3ff0"/>
+            <rect x="34" y="26" width="12" height="26" rx="6" fill="#5a3ff0"/>
+            <rect x="52" y="16" width="12" height="36" rx="6" fill="#5a3ff0"/>
+          </svg>
+        </div>
+        <div><h1>Messenger Analytics</h1><p>Sign in to record your messages</p></div>
       </div>
 
       <div id="signin">
         <button class="sso" id="ssoBtn" type="button">
-          <span class="mark">K</span> Sign in with Kotib
+          <span class="mark">
+            <svg viewBox="0 0 80 82" width="13" height="13" aria-hidden="true">
+              <path d="M16 0H64a16 16 0 0 1 16 16v32a16 16 0 0 1-16 16H38L14 82V62.5A16 16 0 0 1 0 48V16A16 16 0 0 1 16 0Z" fill="#fff"/>
+            </svg>
+          </span> Sign in with Messenger Analytics
         </button>
         <div id="ssoStatus" class="status"></div>
 
@@ -103,7 +114,7 @@
         </form>
 
         <details>
-          <summary>Kotib site URL (for "Sign in with Kotib")</summary>
+          <summary>Dashboard URL (used for one-click sign in)</summary>
           <input id="frontendUrl" placeholder="https://app.your-domain.com" autocomplete="url" />
         </details>
       </div>
@@ -116,7 +127,7 @@
           Telegram &amp; Instagram Web messages are now recorded.</p>
       </div>
 
-      <p class="hint" id="loginHint">Use your Kotib dashboard account.</p>
+      <p class="hint" id="loginHint">Use your Messenger Analytics dashboard account.</p>
     </div>
     <script type="module" src="login.js"></script>
   </body>

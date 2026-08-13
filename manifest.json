@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Kotib Attribution",
-  "version": "0.3.3",
-  "description": "Attributes the messages you send on Telegram Web and Instagram Web to your Kotib employee profile. Read-only: it never sends or alters messages.",
+  "name": "Messenger Analytics",
+  "version": "0.4.0",
+  "description": "Attributes messages you send on Telegram Web and Instagram Web to your employee profile. Read-only: never alters messages.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -62,14 +62,14 @@
         "https://monitoring.jakhongir.dev/*"
       ],
       "js": [
-        "src/bridge-kotib.js"
+        "src/bridge-session.js"
       ],
       "run_at": "document_idle"
     }
   ],
   "action": {
     "default_popup": "src/popup.html",
-    "default_title": "Kotib Attribution",
+    "default_title": "Messenger Analytics",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"

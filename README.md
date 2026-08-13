@@ -1,7 +1,7 @@
-# Kotib Attribution Extension
+# Messenger Analytics Extension
 
 Chrome/Edge (Manifest V3) extension for **attribution mode 3**. Each sales employee
-installs it and logs in with their Kotib dashboard account. While they work in **Telegram
+installs it and logs in with their Messenger Analytics dashboard account. While they work in **Telegram
 Web** or **Instagram Web**, it captures who sent what, and posts those signals to the
 backend so each conversation can be attributed to the employee who handled it.
 
@@ -85,7 +85,7 @@ dev build only; see "Dev vs production builds" below.)
    `wss://gateway.instagram.com/ws/realtime` as binary MQTT/Thrift**, which we deliberately
    do **not** decode — it would be fragile, CPU-heavy and could break on any release. The
    socket is still watched for JSON text frames; binary frames are only counted.
-   Set `localStorage.kotib_ig_debug = 1` to log every observed endpoint (`[Kotib/net]`).
+   Set `localStorage.msganalytics_ig_debug = 1` to log every observed endpoint (`[MessengerAnalytics/net]`).
 2. **DOM (the production path).** Composer/bubble scraping plus the peer's `@username`
    from the thread header. In dev it yields to the network path while that is live
    (10-minute trust window); in production it is the only path, since `ig-net.js` is not
@@ -119,7 +119,7 @@ The production package is generated — never ship the source tree:
 
 ```bash
 node build.js                    # defaults to --api/--app https://monitoring.jakhongir.dev
-cd dist && zip -r ../kotib-attribution-0.3.3.zip .
+cd dist && zip -r ../messenger-analytics-0.3.3.zip .
 ```
 
 Pass `--api` / `--app` explicitly to target another deployment. Both default to
@@ -153,29 +153,29 @@ See `STORE_LISTING.md` for review answers and `PRIVACY.md` for the data policy.
 2. `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select this
    `extension/` folder. (Edge: `edge://extensions`.)
 3. Click the toolbar icon and sign in one of two ways:
-   - **Sign in with Kotib** (SSO) — opens the Kotib web app; if you're already logged in
-     there, the extension adopts that session automatically (no password). The Kotib site
-     URL lives under "Kotib site URL" on the login page (defaults to `localhost:5173`).
+   - **Sign in with Messenger Analytics** (SSO) — opens the Messenger Analytics web app; if you're already logged in
+     there, the extension adopts that session automatically (no password). The dashboard
+     origin lives under **Dashboard URL** on the login page (defaults to `localhost:5173`).
    - **Use a password** — enter Backend URL + dashboard username/password.
    The popup then shows "Connected" with your name + company.
 4. Open Telegram Web (web.telegram.org) and/or Instagram Web (instagram.com/direct) and
    work normally.
 
-### Sign in with Kotib (SSO)
+### Sign in with Messenger Analytics (SSO)
 
-`src/bridge-kotib.js` runs on the Kotib web app and reads its stored session token
-(JWT) from `localStorage`, handing it to the extension — so an already-signed-in Kotib
-session signs the extension in too. Clicking **Sign in with Kotib** opens the site (in case
+`src/bridge-session.js` runs on the Messenger Analytics web app and reads its stored session token
+(JWT) from `localStorage`, handing it to the extension — so an already-signed-in Messenger Analytics
+session signs the extension in too. Clicking **Sign in with Messenger Analytics** opens the site (in case
 it isn't open) and the login page polls until the session is adopted. If your SPA stores
-tokens under non-default keys, adjust the key list at the top of `bridge-kotib.js` (or have
-the SPA write `localStorage["kotib.auth"] = JSON.stringify({ access, refresh, apiBase })`).
+tokens under non-default keys, adjust the key list at the top of `bridge-session.js` (or have
+the SPA write `localStorage["msganalytics.auth"] = JSON.stringify({ access, refresh, apiBase })`).
 Keep the frontend domain in the manifest's content-script match + `host_permissions`.
 
 ### Auth-required flow
 
 Sign-in is always enforced on the capture sites. If you open Telegram/Instagram Web while
 signed out (or your session expired), the extension **opens the login page in a new tab**
-and shows a small in-page banner ("Kotib · sign in to record your messages"). Capture keeps
+and shows a small in-page banner ("Sign in to Messenger Analytics"). Capture keeps
 running in the background — events queue and flush the moment you log in, and the banner
 clears itself — so nothing is lost while you authenticate. (If the backend is merely
 unreachable, it won't nag: your token is kept and the flush retries.)
@@ -185,7 +185,7 @@ unreachable, it won't nag: your token is kept and the flush retries.)
 | File | Role |
 |---|---|
 | `manifest.json` | MV3 manifest, permissions, per-host content-script matches |
-| `src/capture-core.js` | Shared: `KotibCapture.sendEvent`, dedupe, background messaging |
+| `src/capture-core.js` | Shared: `MessengerAnalyticsCapture.sendEvent`, dedupe, background messaging |
 | `src/capture-telegram.js` | Telegram Web capture (bubble attributes, wait-for-send) |
 | `src/capture-instagram.js` | Instagram Web capture (network events + DOM fallback) |
 | `src/ig-net.js` | Page-world DM API observer — **dev only**, excluded from prod |
@@ -194,13 +194,13 @@ unreachable, it won't nag: your token is kept and the flush retries.)
 | `src/api.js` | Authenticated fetch with one-shot JWT refresh |
 | `src/popup.{html,js}` | Status / launcher UI (opens the login page when signed out) |
 | `src/login.{html,js}` | Full-page sign-in — SSO + password (incl. the auth-required flow) |
-| `src/bridge-kotib.js` | Reads the signed-in Kotib web session token for "Sign in with Kotib" |
+| `src/bridge-session.js` | Reads the signed-in Messenger Analytics web session token for "Sign in with Messenger Analytics" |
 | `src/config.js` | Endpoints + storage keys |
-| `icons/` | Toolbar / store icons (16/32/48/128 px) |
+| `icons/` | Toolbar / store icons (16/32/48/128 px); `icon.svg` is the source, `build-icons.sh` re-renders the PNGs |
 
 ## Debugging
 
-Set `DEBUG = true` (default) and filter on `[Kotib]`:
+Set `DEBUG = true` (default) and filter on `[MessengerAnalytics]`:
 
 - **Capture** (page console, F12 on the Telegram/Instagram tab): `... capture loaded`,
   and per send `CAPTURED send {channel, chat_id, ...}` or a `skip:` reason.

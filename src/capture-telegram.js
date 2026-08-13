@@ -1,12 +1,12 @@
 // Telegram Web adapter (web.telegram.org, "K"/"A" clients). Reads the authoritative
-// bubble attributes and funnels sends through window.KotibCapture.sendEvent("telegram", …).
+// bubble attributes and funnels sends through window.MessengerAnalyticsCapture.sendEvent("telegram", …).
 //
 // Send detection is layered so a selector change can't silently break capture:
 //   1) composer Enter key / send-button click (primary)
 //   2) a MutationObserver on new outgoing bubbles (fallback)
 // FRAGILE: selectors track Telegram Web's current DOM — inspect + update here if capture
-// stops. Debug in the page console (F12), filter "[Kotib]".
-const { log, sendEvent, onInvalidated } = window.KotibCapture;
+// stops. Debug in the page console (F12), filter "[MessengerAnalytics]".
+const { log, sendEvent, onInvalidated } = window.MessengerAnalyticsCapture;
 
 const SELECTORS = {
   input: ".input-message-input, div[contenteditable='true'][data-tab], .composer_rich_textarea",

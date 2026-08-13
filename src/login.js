@@ -37,7 +37,7 @@ async function init() {
   if (new URLSearchParams(location.search).get("sso") === "1") startSso();
 }
 
-// --- Sign in with Kotib (SSO) ---------------------------------------------------------
+// --- Sign in with Messenger Analytics (SSO) ---------------------------------------------------------
 
 let ssoPolling = false;
 
@@ -45,9 +45,9 @@ async function startSso() {
   if (ssoPolling) return;
   ssoPolling = true;
   await setStored({ [STORAGE_KEYS.frontendUrl]: ($("frontendUrl").value || "").trim() });
-  status($("ssoStatus"), "Opening Kotib… sign in there if asked, then come back.", "ok");
+  status($("ssoStatus"), "Opening Messenger Analytics… sign in there if asked, then come back.", "ok");
   $("ssoBtn").disabled = true;
-  chrome.runtime.sendMessage({ type: "kotib_sso" });
+  chrome.runtime.sendMessage({ type: "msganalytics_sso" });
 
   let n = 0;
   const iv = setInterval(async () => {
@@ -59,7 +59,7 @@ async function startSso() {
       clearInterval(iv);
       ssoPolling = false;
       $("ssoBtn").disabled = false;
-      status($("ssoStatus"), "Couldn't detect a Kotib session. Make sure you're logged into the Kotib site.", "err");
+      status($("ssoStatus"), "Couldn't detect a Messenger Analytics session. Make sure you're logged into the Messenger Analytics site.", "err");
     }
   }, 1000);
 }

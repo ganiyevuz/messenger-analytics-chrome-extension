@@ -18,14 +18,15 @@
  *
  * Usage:
  *   node build.js --api https://monitoring.jakhongir.dev --app https://monitoring.jakhongir.dev [--out dist]
- *   cd dist && zip -r ../kotib-attribution-<version>.zip .
+ *   cd dist && zip -r ../messenger-analytics-<version>.zip .
  */
 const fs = require("fs");
 const path = require("path");
 
 const ROOT = __dirname;
-// Excluded from the production package: the page-world network observer.
-const EXCLUDED_SOURCES = new Set(["ig-net.js"]);
+// Never shipped: the page-world network observer, plus the icon source and its render
+// script — build tooling has no business inside a package submitted for review.
+const EXCLUDED_SOURCES = new Set(["ig-net.js", "icon.svg", "build-icons.sh"]);
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -54,7 +55,7 @@ function buildManifest() {
     .filter((entry) => !(entry.js || []).some((f) => EXCLUDED_SOURCES.has(path.basename(f))))
     .map((entry) => {
       const { comment, ...rest } = entry; // strip non-standard keys
-      // Point the Kotib-session bridge at the production app only.
+      // Point the session bridge at the production app only.
       rest.matches = rest.matches.map((m) =>
         /localhost|\.example\b/.test(m)
           ? (m.includes("5173") || m.includes("app.") ? `${APP}/*` : m)
@@ -87,7 +88,7 @@ function copyDir(from, to, { transformJs = false } = {}) {
       continue;
     }
     if (EXCLUDED_SOURCES.has(entry.name)) {
-      console.log(`  excluded  src/${entry.name}`);
+      console.log(`  excluded  ${path.relative(ROOT, path.join(from, entry.name))}`);
       continue;
     }
     const source = path.join(from, entry.name);
@@ -131,7 +132,7 @@ function main() {
   console.log(`  host_permissions: ${manifest.host_permissions.join(", ")}`);
   console.log(`  content_scripts : ${manifest.content_scripts.length}`);
   console.log(`\nPackage for the store:`);
-  console.log(`  cd ${path.relative(process.cwd(), OUT)} && zip -r ../kotib-attribution-${manifest.version}.zip .`);
+  console.log(`  cd ${path.relative(process.cwd(), OUT)} && zip -r ../messenger-analytics-${manifest.version}.zip .`);
 }
 
 main();

@@ -1,4 +1,4 @@
-// Authenticated fetch to the Kotib backend with one automatic JWT refresh on 401.
+// Authenticated fetch to the Messenger Analytics backend with one automatic JWT refresh on 401.
 import { ENDPOINTS, STORAGE_KEYS, getBaseUrl, getStored, setStored } from "./config.js";
 
 export async function login(baseUrl, username, password) {

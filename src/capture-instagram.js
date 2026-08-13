@@ -12,9 +12,9 @@
 //    silent.
 //
 // Read-only throughout: we observe, never send.
-const { log, sendEvent, onInvalidated } = window.KotibCapture;
+const { log, sendEvent, onInvalidated } = window.MessengerAnalyticsCapture;
 
-const NET_TAG = "__kotib_ig_net__";
+const NET_TAG = "__msganalytics_ig_net__";
 // A message older than this is history being rendered (opening a thread replays it) —
 // it feeds the thread map but must never be emitted as "just sent".
 const LIVE_WINDOW_MS = 2 * 60 * 1000;

@@ -3,14 +3,14 @@
 import { ENDPOINTS, STORAGE_KEYS, getFrontendUrl, getStored, setStored } from "./config.js";
 import { apiFetch } from "./api.js";
 
-const FLUSH_ALARM = "kotib_flush";
+const FLUSH_ALARM = "msganalytics_flush";
 const FLUSH_MINUTES = 0.25; // ~15s
 const MAX_BATCH = 100;
 
 // Trace the flush side in the service-worker console: chrome://extensions → this
-// extension → "service worker" (Inspect). Filter on "[Kotib]".
+// extension → "service worker" (Inspect). Filter on "[MessengerAnalytics]".
 const DEBUG = true;
-const log = (...a) => DEBUG && console.log("[Kotib]", ...a);
+const log = (...a) => DEBUG && console.log("[MessengerAnalytics]", ...a);
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create(FLUSH_ALARM, { periodInMinutes: FLUSH_MINUTES });
@@ -43,18 +43,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: true });
     return true;
   }
-  // The bridge (running on the Kotib web app) found a signed-in session — adopt it.
-  if (msg.type === "kotib_session" && msg.access) {
+  // The bridge (running on the Messenger Analytics web app) found a signed-in session — adopt it.
+  if (msg.type === "msganalytics_session" && msg.access) {
     const patch = { [STORAGE_KEYS.access]: msg.access };
     if (msg.refresh) patch[STORAGE_KEYS.refresh] = msg.refresh;
     if (msg.baseUrl) patch[STORAGE_KEYS.baseUrl] = msg.baseUrl.replace(/\/+$/, "");
     setStored(patch).then(() => {
-      log("adopted Kotib web session");
+      log("adopted Messenger Analytics web session");
       sendResponse({ ok: true });
     });
     return true;
   }
-  if (msg.type === "kotib_sso") {
+  if (msg.type === "msganalytics_sso") {
     getFrontendUrl().then((url) => {
       chrome.tabs.create({ url });
       sendResponse({ ok: true });
