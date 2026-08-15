@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate the PNG icon set from icon.svg.
+# Regenerate the PNG icon set from icon.svg, plus the 1024x1024 Meta app icon.
 #
 # ImageMagick's built-in SVG renderer does not support gradients (it fills them black),
 # so the gradient plate and the rounded-corner mask are built with IM primitives and the
@@ -33,4 +33,18 @@ for s in 16 32 48 128; do
 done
 
 rm -f _plate.png _fg.png _icon.png
-echo "✓ icon16/32/48/128.png regenerated from icon.svg"
+
+# 4. Meta App Dashboard icon: 1024x1024, full-bleed, no alpha.
+#    Meta requires 512-1024px and applies its own rounded mask, so this variant drops
+#    icon.svg's rx="28" corners and stays fully opaque — pre-rounded corners would show
+#    through the mask, and transparent ones render black on the dashboard's dark surface.
+A=1024
+sed '/<rect width="128" height="128"/d' icon.svg \
+  | magick -background none -density 1200 svg:- -resize ${A}x${A} PNG32:_fg1024.png
+magick -size ${A}x${A} xc: \
+  -sparse-color barycentric "0,0 #8a72ff $((A - 1)),$((A - 1)) #5a3ff0" \
+  _fg1024.png -compose Over -composite \
+  -alpha remove -alpha off -strip PNG24:app-icon-1024.png
+rm -f _fg1024.png
+
+echo "✓ icon16/32/48/128.png + app-icon-1024.png regenerated from icon.svg"
