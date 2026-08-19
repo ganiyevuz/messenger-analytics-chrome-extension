@@ -1,0 +1,15 @@
+# Production build output (`node build.js`) — rebuild it, never commit it.
+dist/
+
+# Packaged uploads for the Chrome Web Store.
+*.zip
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Node — build.js is dependency-free today, but keep the door shut.
+node_modules/
+npm-debug.log*
